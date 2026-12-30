@@ -1,25 +1,28 @@
-using MeditationCountBot.Dto;
+using MeditationCountBot.Data.Models;
 
 namespace MeditationCountBot.Services;
 
-public class CalculateContinuouslyService : ICalculateContinuouslyService
+public class CalculateContinuouslyService(IDateTimeService dateTimeService) : ICalculateContinuouslyService
 {
-    public void CalculateContinuouslyDays(CounterDto counterDto, DateTime dateTime)
+    public void CalculateContinuouslyDays(List<ChatUserModel> chatParticipants, DateTime dateTimeWithTimeZone, TimeSpan timezone)
     {
-        foreach (var participantDto in counterDto.Participants)
+        foreach (var participant in chatParticipants)
         {
-            if (participantDto.LastMeditation.Date == dateTime.AddDays(-1).Date)
+            var lastMeditation = dateTimeService.GetDateTimeWithOffset(participant.LastMeditation, timezone);
+            if (lastMeditation.Date == dateTimeWithTimeZone.AddDays(-1).Date)
             {
-                participantDto.ContinuouslyDays += 1;
+                participant.ContinuouslyDays += 1;
+                participant.BackupContinuouslyDays = participant.ContinuouslyDays;
+                participant.BackupLastMeditation = participant.LastMeditation;
             }
             else
             {
-                participantDto.ContinuouslyDays = 0;
+                participant.ContinuouslyDays = 0;
             }
 
-            if (participantDto.ContinuouslyDays > participantDto.BestContinuouslyDays)
+            if (participant.ContinuouslyDays > participant.BestContinuouslyDays)
             {
-                participantDto.BestContinuouslyDays = participantDto.ContinuouslyDays;
+                participant.BestContinuouslyDays = participant.ContinuouslyDays;
             }
         }
     }

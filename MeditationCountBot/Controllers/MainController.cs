@@ -7,29 +7,41 @@ namespace MeditationCountBot.Controllers;
 [Route("api/main")]
 public class MainController : ControllerBase
 {
+    private readonly ILogger<MainController> _logger;
     private readonly IMessagesStore _messagesStore;
     private readonly ICounterService _counterService;
     private readonly ICalculateResultService _calculateResultService;
     private readonly IReCalculateResultService _reCalculateResultService;
     private readonly IFreeTextMessageSender _messageSender;
+    private readonly ISyncService _syncService;
     public MainController(
+        ILogger<MainController> logger,
         ICounterService counterService,
         IMessagesStore messagesStore,
         ICalculateResultService calculateResultService,
         IFreeTextMessageSender messageSender,
-        IReCalculateResultService reCalculateResultService)
+        IReCalculateResultService reCalculateResultService,
+        ISyncService syncService)
     {
+        _logger = logger;
         _counterService = counterService;
         _messagesStore = messagesStore;
         _calculateResultService = calculateResultService;
         _messageSender = messageSender;
         _reCalculateResultService = reCalculateResultService;
+        _syncService = syncService;
     }
 
     [HttpGet("calculate", Name = "Calculate total results and send to telegram groups")]
     public async Task<ActionResult<List<string>>> CalculateTotalAndSend([FromQuery] string mode = "test")
     {
-        var results = await _calculateResultService.CalculateTotalResultsAndSend();
+        bool.TryParse(Environment.GetEnvironmentVariable("IS_UPDATE_TOTAL_TIME"), out bool isUpdateTotalTime);
+        if (isUpdateTotalTime)
+        {
+            await _calculateResultService.UpdateTotalTimes();
+        }
+        
+        var results = await _calculateResultService.CalculateTotalResultsAndSend(true);
         return Ok(results);
     }
 
@@ -52,6 +64,15 @@ public class MainController : ControllerBase
     {
         await _counterService.Reload();
         await _messagesStore.Reload();
+
+        return Ok(true);
+    }
+    
+    [HttpGet("sync", Name = "Sync")]
+    public async Task<ActionResult<bool>> Sync([FromQuery] string log)
+    {
+        await _syncService.FillExisting(log);
+        await _syncService.SyncLogs(log);
 
         return Ok(true);
     }

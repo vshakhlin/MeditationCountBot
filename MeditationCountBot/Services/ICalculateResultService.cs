@@ -2,5 +2,6 @@ namespace MeditationCountBot.Services;
 
 public interface ICalculateResultService
 {
-    Task<List<string>> CalculateTotalResultsAndSend();
+    Task<Dictionary<string, string>> CalculateTotalResultsAndSend(bool sendMessage);
+    Task UpdateTotalTimes();
 }

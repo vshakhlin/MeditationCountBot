@@ -14,9 +14,9 @@ public class TelegramMessageSender : ITelegramMessageSender
     public async Task<SendingResult> SendMessage(
         string chatId,
         string text,
-        string language,
         string messageId,
-        CancellationToken cancellationToken)
+        int? messageThreadId = null,
+        CancellationToken cancellationToken = default)
     {
         var sendingResult = new SendingResult();
         if (long.TryParse(chatId, out var chatIdLong))
@@ -26,9 +26,9 @@ public class TelegramMessageSender : ITelegramMessageSender
                 var message = await _telegramBotService.SendTextMessageAsync(
                     chatIdLong,
                     text,
-                    language,
                     messageId,
                     true,
+                    messageThreadId,
                     cancellationToken);
                 sendingResult.IsSuccess = true;
             }

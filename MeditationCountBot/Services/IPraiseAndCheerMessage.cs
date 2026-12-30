@@ -2,7 +2,7 @@ namespace MeditationCountBot.Services;
 
 public interface IPraiseAndCheerMessage
 {
-    string GetRandomPraiseMessage();
+    string GetRandomPraiseMessage(string lang);
 
-    string GetRandomCheerMessage();
+    string GetRandomCheerMessage(string lang);
 }

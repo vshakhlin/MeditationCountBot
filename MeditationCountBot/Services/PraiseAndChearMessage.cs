@@ -1,18 +1,20 @@
+using MeditationCountBot.Services.Translate;
+
 namespace MeditationCountBot.Services;
 
-public class PraiseAndCheerMessage : IPraiseAndCheerMessage
+public class PraiseAndCheerMessage(ILocalizationService localizationService) : IPraiseAndCheerMessage
 {
-    private static readonly List<string> PraiseMessages = new List<string>() { "Так держать\\! ❤️", "Вы лучшие\\! ❤️", "Продолжайте в том же духе\\! ❤️", "Вы на верном пути\\! ❤️" };
-    private static readonly List<string> CheerMessages = new List<string>() { "Не сдавайтесь\\! 🙏", "Главное стабильность\\! 🙏", "Просто продолжайте\\! 🙏" };
+    private static readonly List<string> PraiseMessages = new List<string>() { "Praise1", "Praise2", "Praise3", "Praise4" };
+    private static readonly List<string> CheerMessages = new List<string>() { "Cheer1", "Cheer2", "Cheer3" };
 
-    public string GetRandomPraiseMessage()
+    public string GetRandomPraiseMessage(string lang)
     {
-        return PraiseMessages[GetRandomIndex(PraiseMessages.Count)];
+        return localizationService.GetTranslateText(lang, PraiseMessages[GetRandomIndex(PraiseMessages.Count)]);
     }
     
-    public string GetRandomCheerMessage()
+    public string GetRandomCheerMessage(string lang)
     {
-        return CheerMessages[GetRandomIndex(CheerMessages.Count)];
+        return localizationService.GetTranslateText(lang, CheerMessages[GetRandomIndex(CheerMessages.Count)]);
     }
 
     private int GetRandomIndex(int maxCount)

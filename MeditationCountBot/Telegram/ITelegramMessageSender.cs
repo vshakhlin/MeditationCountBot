@@ -7,7 +7,7 @@ public interface ITelegramMessageSender
     Task<SendingResult> SendMessage(
         string chatId,
         string text,
-        string language,
         string messageId,
-        CancellationToken cancellationToken);
+        int? messageThreadId = null,
+        CancellationToken cancellationToken = default);
 }

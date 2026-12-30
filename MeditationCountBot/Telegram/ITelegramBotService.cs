@@ -12,8 +12,10 @@ public interface ITelegramBotService
 
     Task<Message> SendInstructionMessageAsync(
         long chatIdLong,
-        CancellationToken cancellationToken,
-        int? messageId);
+        string text,
+        int? messageId,
+        int? messageThreadId = null,
+        CancellationToken cancellationToken = default);
 
     Task<Message> SendStartOrHelpMessageAsync(
         long chatIdLong,
@@ -24,10 +26,10 @@ public interface ITelegramBotService
     Task<Message> SendTextMessageAsync(
         long chatIdLong,
         string text,
-        string language,
         string messageId,
         bool isComplain,
-        CancellationToken cancellationToken);
+        int? messageThreadId = null,
+        CancellationToken cancellationToken = default);
 
     string BotUsername { get; }
 }

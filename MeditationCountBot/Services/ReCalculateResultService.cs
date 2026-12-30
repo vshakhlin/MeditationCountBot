@@ -8,7 +8,7 @@ public class ReCalculateResultService(
     IJsonLoader jsonLoader,
     IDateTimeService dateTimeService,
     ILogReader logReader,
-    ILogger<CalculateResultService> logger)
+    ILogger<ReCalculateResultService> logger)
     : IReCalculateResultService
 {
     public async Task<List<string>> ReCalculate(string logFile, DateTime date)
@@ -55,29 +55,33 @@ public class ReCalculateResultService(
                 }
 
                 var updatedMessages = updateMessages.Where(m =>
-                    m.Type == UpdateType.Message && 
-                    m.Message.Chat.Id.ToString() == counter.ChatId &&
-                    m.Message.From.Id == counterParticipant.Id && m.Message.Date < date).ToList();
+                    m.EditDate == null && 
+                    m.Chat.Id.ToString() == counter.ChatId &&
+                    m.From.Id == counterParticipant.Id && m.Date < date).ToList();
                 
                 
                 var editedMessages = updateMessages.Where(m =>
-                    m.Type == UpdateType.EditedMessage && 
-                    m.EditedMessage.Chat.Id.ToString() == counter.ChatId &&
-                     m.EditedMessage.From.Id == counterParticipant.Id && m.EditedMessage.Date < date).ToList();
+                    m.EditDate != null && 
+                    m.Chat.Id.ToString() == counter.ChatId &&
+                     m.From.Id == counterParticipant.Id && m.Date < date).ToList();
 
                 foreach (var message in updatedMessages)
                 {
-                    ParseTextMessage(counterParticipant, message.Message, date);
+                    ParseTextMessage(counterParticipant, message, date);
                 }
                 
                 foreach (var message in editedMessages)
                 {
-                    ParseTextMessage(counterParticipant, message.EditedMessage, date);
+                    ParseTextMessage(counterParticipant, message, date);
                 }
                 
-                if (counterParticipant.LastMeditation.Date == date.AddDays(-1).Date)
+                if (counterParticipant.LastMeditation.Date == date.Date)
                 {
                     counterParticipant.ContinuouslyDays += 1;
+                }
+                else if (counterParticipant.LastMeditation.Date < date.Date)
+                {
+                    counterParticipant.ContinuouslyDays = 0;                    
                 }
             }
 

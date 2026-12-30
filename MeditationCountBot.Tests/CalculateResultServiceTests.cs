@@ -1,5 +1,8 @@
+using MeditationCountBot.Data.Models;
+using MeditationCountBot.Data.Repositories;
 using MeditationCountBot.Dto;
 using MeditationCountBot.Services;
+using MeditationCountBot.Services.Translate;
 using MeditationCountBot.Telegram;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -8,143 +11,150 @@ namespace MeditationCountBot.Tests;
 
 public class CalculateResultServiceTests
 {
-    private Dictionary<string, CounterDto> GetMockDict()
+    private List<ChatModel> GetMockChats(string lang)
     {
-        return new Dictionary<string, CounterDto>()
-        {
+        return
+        [
+            new ChatModel()
             {
-                "-1002065988567", new CounterDto()
+                Id = 1,
+                ChatId = -1002065988567,
+                BestTime = TimeSpan.FromMinutes(480),
+                YesterdayTime = TimeSpan.FromMinutes(320),
+                TimeZone = TimeSpan.FromHours(3),
+                Language = lang,
+                Users = new List<ChatUserModel>()
                 {
-                    ChatId = "-1002065988567",
-                    Best = TimeSpan.FromMinutes(480),
-                    Yesterday = TimeSpan.FromMinutes(320),
-                    Today = TimeSpan.FromMinutes(123),
-                    Settings = new SettingsDto()
+                    new ChatUserModel()
                     {
-                        TimeZone = TimeSpan.FromHours(3),
-                    },
-                    Participants = new List<ParticipantDto>()
-                    {
-                        new ParticipantDto()
+                        Id = 1,
+                        ChatId = 1,
+                        User = new UserModel()
                         {
-                            Id = 453949424,
+                            Id = 1,
+                            UserId = 453949424,
                             LastName = "akbayev",
                             FirstName = "beibit",
                             Username = null,
-                            Total = TimeSpan.FromMinutes(60),
-                            ContinuouslyDays = 1,
-                            LastMeditation = DateTime.Parse("2024-07-23T18:20:52Z")
                         },
-                        new ParticipantDto()
+                        TotalTime = TimeSpan.FromMinutes(60),
+                        ContinuouslyDays = 1,
+                        LastMeditation = DateTime.Parse("2024-07-23T18:20:52Z")
+                    },
+                    new ChatUserModel()
+                    {
+                        Id = 2,
+                        ChatId = 1,
+                        User = new UserModel()
                         {
-                            Id = 1083580632,
+                            UserId = 1083580632,
                             LastName = "Po",
                             FirstName = "Anna",
                             Username = "AnnaPot23",
-                            Total = TimeSpan.FromMinutes(180),
-                            ContinuouslyDays = 2,
-                            LastMeditation = DateTime.Parse("2024-07-24T09:38:57Z")
                         },
-                        new ParticipantDto()
+                        TotalTime = TimeSpan.FromMinutes(180),
+                        ContinuouslyDays = 2,
+                        LastMeditation = DateTime.Parse("2024-07-24T09:38:57Z")
+                    },
+                    new ChatUserModel()
+                    {
+                        Id = 3,
+                        ChatId = 1,
+                        User = new UserModel()
                         {
-                            Id = 832931269,
+                            UserId = 832931269,
                             LastName = "Kovalenko",
                             FirstName = "Marina",
                             Username = "marina_yogina",
-                            Total = TimeSpan.FromMinutes(180),
-                            ContinuouslyDays = 2,
-                            LastMeditation = DateTime.Parse("2024-07-24T23:38:57Z")
-                        }
+                        },
+                        TotalTime = TimeSpan.Parse("9.22:57:00"), // 12,960 + 1320 + 57   
+                        ContinuouslyDays = 2,
+                        LastMeditation = DateTime.Parse("2024-07-24T20:38:57Z")
                     }
                 }
             },
+
+            new ChatModel()
             {
-                "-455396485", new CounterDto()
-                {
-                    ChatId = "-455396485",
-                    Best = TimeSpan.FromMinutes(100),
-                    Yesterday = TimeSpan.FromMinutes(100),
-                    Today = TimeSpan.Zero,
-                    Settings = new SettingsDto() { TimeZone = TimeSpan.FromHours(3)},
-                    Participants = new List<ParticipantDto>()
-                }
+                Id = 2,
+                ChatId = -455396485,
+                BestTime = TimeSpan.FromMinutes(100),
+                YesterdayTime = TimeSpan.FromMinutes(100),
+                TimeZone = TimeSpan.FromHours(5),
+                Language = lang,
+                Users = new List<ChatUserModel>()
             },
+
+            new ChatModel()
             {
-                "-10020659885678", new CounterDto()
+                Id = 3,
+                ChatId = -1002065988568,
+                BestTime = TimeSpan.FromMinutes(100),
+                YesterdayTime = TimeSpan.FromMinutes(100),
+                TimeZone = TimeSpan.FromHours(8),
+                Language = lang,
+                Users = new List<ChatUserModel>()
                 {
-                    ChatId = "-1002065988568",
-                    Best = TimeSpan.FromMinutes(100),
-                    Yesterday = TimeSpan.FromMinutes(100),
-                    Today = TimeSpan.FromMinutes(123),
-                    Settings = new SettingsDto() { TimeZone = TimeSpan.FromHours(8)},
-                    Participants = new List<ParticipantDto>()
+                    new ChatUserModel()
                     {
-                        new ParticipantDto()
+                        Id = 4,
+                        ChatId = 3,
+                        User = new UserModel()
                         {
-                            Id = 453949424,
+                            Id = 4,
+                            UserId = 453949424,
                             LastName = "akbayev",
                             FirstName = "beibit",
                             Username = null,
-                            Total = TimeSpan.FromMinutes(60),
-                            ContinuouslyDays = 1,
-                            LastMeditation = DateTime.Parse("2024-07-23T18:20:52Z")
                         },
-                    }
+                        TotalTime = TimeSpan.FromMinutes(60),
+                        ContinuouslyDays = 1,
+                        LastMeditation = DateTime.Parse("2024-07-23T18:20:52Z")
+                    },
                 }
             },
+
+            new ChatModel()
             {
-                "-10020659885679", new CounterDto()
+                Id = 4,
+                ChatId = -1002065988569,
+                BestTime = TimeSpan.FromMinutes(100),
+                YesterdayTime = TimeSpan.FromMinutes(100),
+                TimeZone = TimeSpan.FromHours(-5),
+                Language = lang,
+                Users = new List<ChatUserModel>()
                 {
-                    ChatId = "-1002065988569",
-                    Best = TimeSpan.FromMinutes(100),
-                    Yesterday = TimeSpan.FromMinutes(100),
-                    Today = TimeSpan.FromMinutes(123),
-                    Settings = new SettingsDto() { TimeZone = TimeSpan.FromHours(-5)},
-                    Participants = new List<ParticipantDto>()
+                    new ChatUserModel()
                     {
-                        new ParticipantDto()
+                        Id = 5,
+                        ChatId = 4,
+                        User = new UserModel()
                         {
-                            Id = 453949424,
+                            Id = 5,
+                            UserId = 453949424,
                             LastName = "akbayev",
                             FirstName = "beibit",
                             Username = null,
-                            Total = TimeSpan.FromMinutes(60),
-                            ContinuouslyDays = 1,
-                            LastMeditation = DateTime.Parse("2024-07-23T18:20:52Z")
                         },
-                    }
+                        TotalTime = TimeSpan.FromMinutes(60),
+                        ContinuouslyDays = 1,
+                        LastMeditation = DateTime.Parse("2024-07-23T18:20:52Z")
+                    },
                 }
             }
-        };
+        ];
     }
-
-    private Mock<IJsonLoader> GetMockJsonLoaderForMessageStore()
-    {
-        var mockJsonLoader = new Mock<IJsonLoader>();
-        return mockJsonLoader;
-    }
-
-    private Mock<IJsonLoader> GetMockJsonLoader()
-    {
-        var mockJsonLoader = new Mock<IJsonLoader>();
-        mockJsonLoader
-            .Setup(_ => _.LoadAllJsons<CounterDto>(It.IsAny<string>()))
-            .ReturnsAsync(GetMockDict());
-        return mockJsonLoader;
-    }
-
 
     [Fact]
     public async Task CalculateAndSendBaseTest()
     {
-        var mockJsonLoader = GetMockJsonLoader();
-        var mockJsonLoaderForMessagesStore = GetMockJsonLoaderForMessageStore();
         var mockPraiseAndCheerMessage = new Mock<IPraiseAndCheerMessage>();
-        mockPraiseAndCheerMessage.Setup(_ => _.GetRandomCheerMessage()).Returns("Не сдавайтесь\\! 🙏");
-        
-        var messageFormatter = new MessageFormer(new TimeFormatter(), mockPraiseAndCheerMessage.Object, new MeditationMessageProvider());
+        mockPraiseAndCheerMessage.Setup(_ => _.GetRandomCheerMessage(It.IsAny<string>())).Returns("Не сдавайтесь\\! 🙏");
+
+        var localization = new LocalizationService();
+        var messageFormatter = new MessageFormer(new TimeFormatter(localization), mockPraiseAndCheerMessage.Object, localization);
         var mockTelegramMessageSender = new Mock<ITelegramMessageSender>();
-        mockTelegramMessageSender.Setup(_ => _.SendMessage(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        mockTelegramMessageSender.Setup(_ => _.SendMessage(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new SendingResult()
             {
                 IsSuccess = true,
@@ -154,42 +164,129 @@ public class CalculateResultServiceTests
             .Returns(DateTime.Parse("2024-07-24T21:00:57Z"));
         dateTimeService.Setup(_ => _.GetDateTimeNow(It.Is<TimeSpan>(ts => ts == TimeSpan.FromHours(3))))
             .Returns(DateTime.Parse("2024-07-25T00:01:57Z"));
+        dateTimeService.Setup(_ => _.GetDateTimeNow(It.Is<TimeSpan>(ts => ts == TimeSpan.FromHours(5))))
+            .Returns(DateTime.Parse("2024-07-25T02:01:57Z"));
         dateTimeService.Setup(_ => _.GetDateTimeNow(It.Is<TimeSpan>(ts => ts == TimeSpan.FromHours(8))))
             .Returns(DateTime.Parse("2024-07-25T05:00:57Z"));
         dateTimeService.Setup(_ => _.GetDateTimeNow(It.Is<TimeSpan>(ts => ts == TimeSpan.FromHours(-5))))
             .Returns(DateTime.Parse("2024-07-24T16:01:57Z"));
-        var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
-        var counterService = new CounterService(mockJsonLoader.Object, dateTimeService.Object);
+
+        var databaseCachedService = new Mock<IDatabaseCachedService>();
+        databaseCachedService.Setup(_ => _.TryGetChatId(It.Is<long>(c => c == -1002065988567))).Returns(1);
+        databaseCachedService.Setup(_ => _.TryGetChatId(It.Is<int>(c => c == -455396485))).Returns(2);
         
+        var sessionRecordsRepository = new Mock<ISessionRecordRepository>();
+        sessionRecordsRepository
+            .Setup(_ => _.TotalTodayMinutesForChat(It.Is<int>(c => c == 1), It.IsAny<DateTime>()))
+            .ReturnsAsync(TimeSpan.FromMinutes(123));
+        sessionRecordsRepository
+            .Setup(_ => _.TotalTodayMinutesForChat(It.Is<int>(c => c == 2), It.IsAny<DateTime>()))
+            .ReturnsAsync(TimeSpan.Zero);
+
+        var chats = GetMockChats(LocalizationService.RU_LANGUAGE);
+        var chatRepository = new Mock<IChatRepository>();
+        chatRepository
+            .Setup(_ => _.ListAllWithUsersAsync())
+            .ReturnsAsync(chats);
+
         var calculateResultService = new CalculateResultService(
             messageFormatter,
-            mockJsonLoader.Object,
             mockTelegramMessageSender.Object,
-            counterService,
-            new CalculateContinuouslyService(),
-            messagesStore,
+            new CalculateContinuouslyService(new DateTimeService()),
             dateTimeService.Object,
-            Mock.Of<ILogger<CalculateResultService>>());
+            Mock.Of<ILogger<CalculateResultService>>(),
+            sessionRecordsRepository.Object,
+            databaseCachedService.Object,
+            chatRepository.Object,
+            Mock.Of<IChatUserRepository>());
 
-        var result = await calculateResultService.CalculateTotalResultsAndSend();
+        var result = await calculateResultService.CalculateTotalResultsAndSend(true);
 
-        // should execute clean on message store
-        mockJsonLoaderForMessagesStore.Verify(
-            _ => _.SaveToJsonAsync(It.IsAny<string>(), It.Is<List<MessageLog>>(messages => messages.Count == 0), It.IsAny<string>(), It.IsAny<bool>()),
+        chatRepository.Verify(
+            _ => _.SaveAsync(),
             Times.Once);
         
-        // should execute for save new counter
-        mockJsonLoader.Verify(
-            _ => _.SaveToJsonAsync(It.IsAny<string>(), It.Is<CounterDto>(counter => counter.Yesterday == TimeSpan.FromMinutes(123) && counter.Today == TimeSpan.Zero), It.IsAny<string>(), It.IsAny<bool>()),
-            Times.Once);
-        
-        var expectedMessage = "Общее время медитации 123 \\(2 часа 3 минуты\\)\nНа 197 меньше чем вчера\\. Не сдавайтесь\\! 🙏\n\nМедитируют 3 дня подряд:\n \\- Anna Po \\(@AnnaPot23\\)\n \\- Marina Kovalenko \\(@marina\\_yogina\\)";
+        var expectedMessage = "Общее время медитации 123 \\(2 часа 3 минуты\\)\nНа 197 меньше чем вчера\\. Не сдавайтесь\\! 🙏\n\nМедитируют 3 дня подряд:\n \\- Anna Po \\(@AnnaPot23\\) Всего: 180 минут\n \\- Marina Kovalenko \\(@marina\\_yogina\\) Всего: 14337 минут";
         mockTelegramMessageSender.Verify(
             _ => _.SendMessage(
                 It.Is<string>(chatId => chatId == "-1002065988567"),
                 It.Is<string>(message => message == expectedMessage),
-                It.Is<string>(lang => lang == "ru"),
                 It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        
+        Assert.Single(result);
+    }
+    
+    [Fact]
+    public async Task CalculateAndSendEnBaseTest()
+    {
+        var mockPraiseAndCheerMessage = new Mock<IPraiseAndCheerMessage>();
+        mockPraiseAndCheerMessage.Setup(_ => _.GetRandomCheerMessage(It.IsAny<string>())).Returns("Don't give up\\! 🙏");
+
+        var localization = new LocalizationService();
+        var messageFormatter = new MessageFormer(new TimeFormatter(localization), mockPraiseAndCheerMessage.Object, localization);
+        var mockTelegramMessageSender = new Mock<ITelegramMessageSender>();
+        mockTelegramMessageSender.Setup(_ => _.SendMessage(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SendingResult()
+            {
+                IsSuccess = true,
+            });
+        var dateTimeService = new Mock<IDateTimeService>();
+        dateTimeService.Setup(_ => _.GetDateTimeUtcNow())
+            .Returns(DateTime.Parse("2024-07-24T21:00:57Z"));
+        dateTimeService.Setup(_ => _.GetDateTimeNow(It.Is<TimeSpan>(ts => ts == TimeSpan.FromHours(3))))
+            .Returns(DateTime.Parse("2024-07-25T00:01:57Z"));
+        dateTimeService.Setup(_ => _.GetDateTimeNow(It.Is<TimeSpan>(ts => ts == TimeSpan.FromHours(5))))
+            .Returns(DateTime.Parse("2024-07-25T02:01:57Z"));
+        dateTimeService.Setup(_ => _.GetDateTimeNow(It.Is<TimeSpan>(ts => ts == TimeSpan.FromHours(8))))
+            .Returns(DateTime.Parse("2024-07-25T05:00:57Z"));
+        dateTimeService.Setup(_ => _.GetDateTimeNow(It.Is<TimeSpan>(ts => ts == TimeSpan.FromHours(-5))))
+            .Returns(DateTime.Parse("2024-07-24T16:01:57Z"));
+
+        var databaseCachedService = new Mock<IDatabaseCachedService>();
+        databaseCachedService.Setup(_ => _.TryGetChatId(It.Is<long>(c => c == -1002065988567))).Returns(1);
+        databaseCachedService.Setup(_ => _.TryGetChatId(It.Is<int>(c => c == -455396485))).Returns(2);
+        
+        var sessionRecordsRepository = new Mock<ISessionRecordRepository>();
+        sessionRecordsRepository
+            .Setup(_ => _.TotalTodayMinutesForChat(It.Is<int>(c => c == 1), It.IsAny<DateTime>()))
+            .ReturnsAsync(TimeSpan.FromMinutes(123));
+        sessionRecordsRepository
+            .Setup(_ => _.TotalTodayMinutesForChat(It.Is<int>(c => c == 2), It.IsAny<DateTime>()))
+            .ReturnsAsync(TimeSpan.Zero);
+
+        var chats = GetMockChats(LocalizationService.EN_LANGUAGE);
+        var chatRepository = new Mock<IChatRepository>();
+        chatRepository
+            .Setup(_ => _.ListAllWithUsersAsync())
+            .ReturnsAsync(chats);
+
+        var calculateResultService = new CalculateResultService(
+            messageFormatter,
+            mockTelegramMessageSender.Object,
+            new CalculateContinuouslyService(new DateTimeService()),
+            dateTimeService.Object,
+            Mock.Of<ILogger<CalculateResultService>>(),
+            sessionRecordsRepository.Object,
+            databaseCachedService.Object,
+            chatRepository.Object,
+            Mock.Of<IChatUserRepository>());
+
+        var result = await calculateResultService.CalculateTotalResultsAndSend(true);
+
+        chatRepository.Verify(
+            _ => _.SaveAsync(),
+            Times.Once);
+        
+        var expectedMessage = "Total meditation time is 123 \\(2 hours 3 minutes\\)\n197 minutes less than yesterday\\. Don't give up\\! 🙏\n\nMeditate for 3 days in a row:\n \\- Anna Po \\(@AnnaPot23\\) Total: 180 minutes\n \\- Marina Kovalenko \\(@marina\\_yogina\\) Total: 14337 minutes";
+        mockTelegramMessageSender.Verify(
+            _ => _.SendMessage(
+                It.Is<string>(chatId => chatId == "-1002065988567"),
+                It.Is<string>(message => message == expectedMessage),
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
         
@@ -199,14 +296,13 @@ public class CalculateResultServiceTests
     [Fact]
     public async Task CalculateAndSendHabitTest()
     {
-        var mockJsonLoader = GetMockJsonLoader();
-        var mockJsonLoaderForMessagesStore = GetMockJsonLoaderForMessageStore();
         var mockPraiseAndCheerMessage = new Mock<IPraiseAndCheerMessage>();
-        mockPraiseAndCheerMessage.Setup(_ => _.GetRandomCheerMessage()).Returns("Не сдавайтесь\\! 🙏");
-        
-        var messageFormatter = new MessageFormer(new TimeFormatter(), mockPraiseAndCheerMessage.Object, new HabitMessageProvider());
+        mockPraiseAndCheerMessage.Setup(_ => _.GetRandomCheerMessage(It.IsAny<string>())).Returns("Не сдавайтесь\\! 🙏");
+
+        var localization = new LocalizationService();
+        var messageFormatter = new MessageFormer(new TimeFormatter(localization), mockPraiseAndCheerMessage.Object, localization);
         var mockTelegramMessageSender = new Mock<ITelegramMessageSender>();
-        mockTelegramMessageSender.Setup(_ => _.SendMessage(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        mockTelegramMessageSender.Setup(_ => _.SendMessage(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new SendingResult()
             {
                 IsSuccess = true,
@@ -220,38 +316,48 @@ public class CalculateResultServiceTests
             .Returns(DateTime.Parse("2024-07-25T05:00:57Z"));
         dateTimeService.Setup(_ => _.GetDateTimeNow(It.Is<TimeSpan>(ts => ts == TimeSpan.FromHours(-5))))
             .Returns(DateTime.Parse("2024-07-24T16:01:57Z"));
-        var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
-        var counterService = new CounterService(mockJsonLoader.Object, dateTimeService.Object);
+        
+        var databaseCachedService = new Mock<IDatabaseCachedService>();
+        databaseCachedService.Setup(_ => _.TryGetChatId(It.Is<long>(c => c == -1002065988567))).Returns(1);
+        databaseCachedService.Setup(_ => _.TryGetChatId(It.Is<int>(c => c == -455396485))).Returns(2);
+        
+        var sessionRecordsRepository = new Mock<ISessionRecordRepository>();
+        sessionRecordsRepository
+            .Setup(_ => _.TotalTodayMinutesForChat(It.Is<int>(c => c == 1), It.IsAny<DateTime>()))
+            .ReturnsAsync(TimeSpan.FromMinutes(123));
+        sessionRecordsRepository
+            .Setup(_ => _.TotalTodayMinutesForChat(It.Is<int>(c => c == 2), It.IsAny<DateTime>()))
+            .ReturnsAsync(TimeSpan.Zero);
+        
+        var chatRepository = new Mock<IChatRepository>();
+        chatRepository
+            .Setup(_ => _.ListAllWithUsersAsync())
+            .ReturnsAsync(GetMockChats(LocalizationService.RU_LANGUAGE));
         
         var calculateResultService = new CalculateResultService(
             messageFormatter,
-            mockJsonLoader.Object,
             mockTelegramMessageSender.Object,
-            counterService,
-            new CalculateContinuouslyService(),
-            messagesStore,
+            new CalculateContinuouslyService(new DateTimeService()),
             dateTimeService.Object,
-            Mock.Of<ILogger<CalculateResultService>>());
+            Mock.Of<ILogger<CalculateResultService>>(),
+            sessionRecordsRepository.Object,
+            databaseCachedService.Object,
+            chatRepository.Object,
+            Mock.Of<IChatUserRepository>());
 
-        var result = await calculateResultService.CalculateTotalResultsAndSend();
+        var result = await calculateResultService.CalculateTotalResultsAndSend(true);
 
-        // should execute clean on message store
-        mockJsonLoaderForMessagesStore.Verify(
-            _ => _.SaveToJsonAsync(It.IsAny<string>(), It.Is<List<MessageLog>>(messages => messages.Count == 0), It.IsAny<string>(), It.IsAny<bool>()),
-            Times.Once);
+        chatRepository.Verify(
+            _ => _.SaveAsync(),
+            Times.Exactly(2));
         
-        // should execute for save new counter
-        mockJsonLoader.Verify(
-            _ => _.SaveToJsonAsync(It.IsAny<string>(), It.Is<CounterDto>(counter => counter.Yesterday == TimeSpan.FromMinutes(123) && counter.Today == TimeSpan.Zero), It.IsAny<string>(), It.IsAny<bool>()),
-            Times.Once);
-        
-        var expectedMessage = "Общее время полезных привычек 123 \\(2 часа 3 минуты\\)\nНа 197 меньше чем вчера\\. Не сдавайтесь\\! 🙏\n\n3 дня подряд:\n \\- Anna Po \\(@AnnaPot23\\)\n \\- Marina Kovalenko \\(@marina\\_yogina\\)";
+        var expectedMessage = "Общее время медитации 123 \\(2 часа 3 минуты\\)\nНа 197 меньше чем вчера\\. Не сдавайтесь\\! 🙏\n\nМедитируют 3 дня подряд:\n \\- Anna Po \\(@AnnaPot23\\) Всего: 180 минут\n \\- Marina Kovalenko \\(@marina\\_yogina\\) Всего: 14337 минут";
         mockTelegramMessageSender.Verify(
             _ => _.SendMessage(
                 It.Is<string>(chatId => chatId == "-1002065988567"),
                 It.Is<string>(message => message == expectedMessage),
-                It.Is<string>(lang => lang == "ru"),
                 It.IsAny<string>(),
+                It.IsAny<int?>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
         

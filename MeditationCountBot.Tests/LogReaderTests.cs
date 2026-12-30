@@ -13,7 +13,7 @@ public class LogReaderTests
     [Fact]
     public void ReadLogfile5()
     {
-        var logReader = new LogReader();
+        var logReader = new OldLogReader();
         var updates = logReader.ReadLogs("..\\..\\..\\..\\backup\\logs", "log20250131.txt");
 
         foreach (var update in updates)

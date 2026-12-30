@@ -1,3 +1,4 @@
+using MeditationCountBot.Data.Repositories;
 using MeditationCountBot.Dto;
 using Telegram.Bot.Types;
 
@@ -7,6 +8,7 @@ public class CounterService : ICounterService
 {
     private readonly IJsonLoader _jsonLoader;
     private readonly IDateTimeService _dateTimeService;
+    private readonly IChatUserRepository _chatUserRepository;
     private Dictionary<string, CounterDto> _dictCounters;
 
     public CounterService(IJsonLoader jsonLoader, IDateTimeService dateTimeService)
@@ -25,13 +27,6 @@ public class CounterService : ICounterService
         _dictCounters = await _jsonLoader.LoadAllJsons<CounterDto>(JsonLoader.ChatsPath);
     }
 
-    public async Task UpdateSettings(string chatId, SettingsDto settings)
-    {
-        var counterDto = GetOrCreateCounterDto(chatId);
-        counterDto.Settings = settings;
-        await _jsonLoader.SaveToJsonAsync(chatId, counterDto, JsonLoader.ChatsPath);
-    }
-    
     public async Task<CounterDto> CountAndSave(string chatId, TimeSpan time, User user, DateTime messageDate)
     {
         var counterDto = GetOrCreateCounterDto(chatId);

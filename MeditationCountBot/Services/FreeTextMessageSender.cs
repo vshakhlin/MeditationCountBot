@@ -13,6 +13,7 @@ public class FreeTextMessageSender(ITelegramMessageSender messageSender, IJsonLo
             return result;
         }
 
+        var markdownMessage = MarkdownHelper.Escape(message);
         var dict = await jsonLoader.LoadAllJsons<CounterDto>(JsonLoader.ChatsPath);
         foreach (var counter in dict.Values)
         {
@@ -20,7 +21,7 @@ public class FreeTextMessageSender(ITelegramMessageSender messageSender, IJsonLo
             {
                 continue;
             }
-            await messageSender.SendMessage(counter.ChatId, message, "ru", null, cancellationToken);
+            await messageSender.SendMessage(counter.ChatId, markdownMessage, null, null, cancellationToken);
             result.Add(counter.ChatId);
         }
 

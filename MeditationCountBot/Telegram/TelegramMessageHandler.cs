@@ -1,7 +1,9 @@
-using System.Text.Json;
+using System.Diagnostics.CodeAnalysis;
 using MeditationCountBot.Dto;
 using MeditationCountBot.Services;
-using Telegram.Bot.Polling;
+using MeditationCountBot.Services.Translate;
+using Newtonsoft.Json;
+using Telegram.Bot;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 
@@ -9,104 +11,107 @@ namespace MeditationCountBot.Telegram;
 
 public class TelegramMessageHandler : ITelegramMessageHandler
 {
+    const string START_COMMAND = "/start";
+    const string HELP_COMMAND = "/help";
+    const string TIMEZONE_COMMAND = "/timezone";
+    const string LANGUAGE_COMMAND = "/language";
+    const string PREVEOUS_DAY_COMMAND = "/prev";
+    
     private readonly ILogger<TelegramMessageHandler> _logger;
-    private readonly ITelegramBotService _telegramBotService;
     private readonly ICounterService _counterService;
     private readonly IMessagesStore _messagesStore;
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILocalizationService _localizationService;
 
     public TelegramMessageHandler(
-        ITelegramBotService telegramBotService,
         ICounterService counterService,
         ILogger<TelegramMessageHandler> logger,
-        IMessagesStore messagesStore)
+        IMessagesStore messagesStore,
+        IServiceScopeFactory scopeFactory,
+        ILocalizationService localizationService)
     {
-        _telegramBotService = telegramBotService;
         _counterService = counterService;
         _logger = logger;
         _messagesStore = messagesStore;
+        _scopeFactory = scopeFactory;
+        _localizationService = localizationService;
     }
 
-    public Task HandleErrorAsync(Exception exception, HandleErrorSource source)
+    public Task HandleErrorAsync(ITelegramBotClient botClient, Exception exception, CancellationToken cancellationToken)
     {
-        _logger.LogError(JsonSerializer.Serialize(exception));
+        _logger.LogError(JsonConvert.SerializeObject(exception));
         return Task.CompletedTask;
     }
 
-    public async Task HandleMessageAsync(Message msg, UpdateType type)
+    public async Task HandleUpdateAsync(ITelegramBotService telegramBotService, ITelegramBotClient botClient, Update update, CancellationToken cancellationToken)
     {
-        _logger.LogInformation(JsonSerializer.Serialize(msg));
+        _logger.LogInformation(JsonConvert.SerializeObject(update));
         try
         {
-            if (type == UpdateType.Message)
+            if (update.Type == UpdateType.Message)
             {
-                var message = msg;
-                var language = message?.From?.LanguageCode ?? "en";
+                var message = update.Message;
+                var fallbackLanguage = message?.From?.LanguageCode ?? LocalizationService.EN_LANGUAGE;
                 var chatId = message?.Chat.Id;
                 if (chatId != null)
                 {
                     if (message.Chat.Type == ChatType.Private && !string.IsNullOrEmpty(message.Text) &&
-                        (message.Text.ToLower() == "/help" || message.Text.ToLower() == "/start"))
+                        (message.Text.ToLower() == HELP_COMMAND || message.Text.ToLower() == START_COMMAND))
                     {
-                        await _telegramBotService.SendStartOrHelpMessageAsync(
+                        await telegramBotService.SendStartOrHelpMessageAsync(
                             chatId.Value,
                             "Help",
-                            language,
+                            fallbackLanguage,
                             cancellationToken: new CancellationToken());
 
                         return;
                     }
 
+                    using var scope = _scopeFactory.CreateScope();
+                    var serviceProvider = scope.ServiceProvider;
+                    var databaseSaveService = serviceProvider.GetRequiredService<IDatabaseSaveService>();
+
+                    var chatModel = await databaseSaveService.GetOrCreateChat(message.Chat);
+                    var language = chatModel?.Language ?? fallbackLanguage;
                     if (!string.IsNullOrEmpty(message.Text) &&
-                        message.Text.ToLower().Contains(_telegramBotService.BotUsername) &&
-                        message.Text.ToLower().Contains("/help"))
+                        message.Text.ToLower().Contains(telegramBotService.BotUsername))
                     {
-                        var admins = await _telegramBotService.GetChatAdministratorsAsync(message.Chat.Id, new CancellationToken());
+                        var admins = await telegramBotService.GetChatAdministratorsAsync(message.Chat.Id, new CancellationToken());
+                        // Only admins can execute this commands
                         if (admins.Any(cm => cm.User.Id == message.From.Id))
                         {
-                            await _telegramBotService.SendInstructionMessageAsync(
-                                chatId.Value,
-                                cancellationToken: new CancellationToken(),
-                                message.MessageId);
-                        }
-
-                        return;
-                    }
-
-                    if (!string.IsNullOrEmpty(message.Text) &&
-                        message.Text.ToLower().Contains(_telegramBotService.BotUsername) &&
-                        message.Text.ToLower().Contains("/timezone"))
-                    {
-                        var admins = await _telegramBotService.GetChatAdministratorsAsync(message.Chat.Id, new CancellationToken());
-                        if (admins.Any(cm => cm.User.Id == message.From.Id))
-                        {
-                            var replaceCommand = message.Text.ToLower()
-                                .Replace("@", string.Empty)
-                                .Replace(_telegramBotService.BotUsername, string.Empty)
-                                .Replace("/timezone", string.Empty)
-                                .Trim();
-                            if (int.TryParse(replaceCommand, out var timeZoneHour))
+                            if (message.Text.ToLower().Contains(HELP_COMMAND))
                             {
-                                if (timeZoneHour >= -12 && timeZoneHour <= 12)
-                                {
-                                    await _counterService.UpdateSettings(chatId.ToString(), new SettingsDto()
-                                    {
-                                        TimeZone = TimeSpan.FromHours(timeZoneHour),
-                                    });
-
-                                    await _telegramBotService.SendTextMessageAsync(
-                                        chatId.Value,
-                                        "Настройки успешно сохранены",
-                                        "ru",
-                                        null,
-                                        false,
-                                        new CancellationToken());
-                                }
+                                var instructionText =
+                                    _localizationService.GetTranslateText(language, "InstructionMessage");
+                                await telegramBotService.SendInstructionMessageAsync(
+                                    chatId.Value,
+                                    instructionText,
+                                    message.MessageId,
+                                    message.MessageThreadId,
+                                    cancellationToken: new CancellationToken());
+                            } 
+                            else if (message.Text.ToLower().Contains(TIMEZONE_COMMAND))
+                            {
+                                await HandleTimezoneCommand(telegramBotService, message, chatId, language);
+                            }
+                            else if (message.Text.ToLower().Contains(LANGUAGE_COMMAND))
+                            {
+                                await HandleLanguageCommand(telegramBotService, message, chatId, language);
                             }
                         }
 
                         return;
                     }
 
+                    // every user can execute this command
+                    if (!string.IsNullOrEmpty(message.Text) && 
+                        message.Text.ToLower().Contains(PREVEOUS_DAY_COMMAND))
+                    {
+                        await HandlePrevCommand(telegramBotService, message, chatId, language);
+                        return;
+                    }
+                    
                     // if (message.NewChatMembers != null && message.NewChatMembers.Any(cm => cm.Username.ToLower() == BotUsername))
                     // {
                     //     await _telegramBotService.SendHelloMessageAsync(
@@ -137,6 +142,8 @@ public class TelegramMessageHandler : ITelegramMessageHandler
                                 message.From,
                                 message.Date);
                             totalTime = counterDto.Today;
+                            
+                            await databaseSaveService.SaveSessionRecordAndUpdateChatUser(message, time);
                         }
 
                         await _messagesStore.Save(chatId.ToString(), new MessageLog
@@ -151,9 +158,9 @@ public class TelegramMessageHandler : ITelegramMessageHandler
                     }
                 }
             }
-            else if (type == UpdateType.EditedMessage)
+            else if (update.Type == UpdateType.EditedMessage)
             {
-                var editedMessage = msg;
+                var editedMessage = update.EditedMessage;
                 if (editedMessage != null && editedMessage?.Chat.Id != null)
                 {
                     var chatId = editedMessage?.Chat.Id;
@@ -193,6 +200,21 @@ public class TelegramMessageHandler : ITelegramMessageHandler
                                 TotalTime = totalTime,
                             });
                         }
+                        
+                        using var scope = _scopeFactory.CreateScope();
+                        var databaseSaveService = scope.ServiceProvider.GetRequiredService<IDatabaseSaveService>();
+                        var sessionRecord = await databaseSaveService.GetSessionRecordByMessageId(editedMessage.MessageId);
+
+                        if (sessionRecord != null)
+                        {
+                            var currentTime = TimeParserHelper.ParseTime(text);
+
+                            var diffTime = currentTime - TimeSpan.FromSeconds(sessionRecord.CountSeconds);
+                            if (diffTime != TimeSpan.Zero)
+                            {
+                                await databaseSaveService.ReSaveSessionRecordAndUpdateChatUser(editedMessage, currentTime, diffTime);
+                            }
+                        }
                     }
                 }
             }
@@ -201,5 +223,123 @@ public class TelegramMessageHandler : ITelegramMessageHandler
         {
             _logger.LogError(ex, "Error while handling update");
         }
+    }
+
+    private async Task HandleLanguageCommand(
+        ITelegramBotService telegramBotService,
+        Message message,
+        [DisallowNull] long? chatId,
+        string language)
+    {
+        var replaceCommand = message.Text.ToLower()
+            .Replace("@", string.Empty)
+            .Replace(telegramBotService.BotUsername, string.Empty)
+            .Replace(LANGUAGE_COMMAND, string.Empty)
+            .Trim();
+
+        if (replaceCommand == LocalizationService.RU_LANGUAGE || replaceCommand == LocalizationService.EN_LANGUAGE)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var serviceProvider = scope.ServiceProvider;
+            var databaseSaveService = serviceProvider.GetRequiredService<IDatabaseSaveService>();
+            await databaseSaveService.SaveLanguageSettingAsync(chatId, replaceCommand);
+            await telegramBotService.SendTextMessageAsync(
+                chatId.Value,
+                _localizationService.GetTranslateText(replaceCommand, "Settings.SavedSuccess"),
+                null,
+                false,
+                message.MessageThreadId,
+                new CancellationToken());
+        }
+        else
+        {
+            await telegramBotService.SendTextMessageAsync(
+                chatId.Value,
+                _localizationService.GetTranslateText(language, "Settings.SupportedLanguage"),
+                null,
+                false,
+                message.MessageThreadId,
+                new CancellationToken());
+        }
+    }
+
+    private async Task HandleTimezoneCommand(
+        ITelegramBotService telegramBotService,
+        Message message,
+        [DisallowNull] long? chatId,
+        string language)
+    {
+        var replaceCommand = message.Text.ToLower()
+            .Replace("@", string.Empty)
+            .Replace(telegramBotService.BotUsername, string.Empty)
+            .Replace(TIMEZONE_COMMAND, string.Empty)
+            .Trim();
+
+        if (int.TryParse(replaceCommand, out var timeZoneHour))
+        {
+            if (timeZoneHour >= -12 && timeZoneHour <= 12)
+            {
+                using var scope = _scopeFactory.CreateScope();
+                var serviceProvider = scope.ServiceProvider;
+                var databaseSaveService = serviceProvider.GetRequiredService<IDatabaseSaveService>();
+                await databaseSaveService.SaveTimezoneSettingAsync(chatId, timeZoneHour);
+                await telegramBotService.SendTextMessageAsync(
+                    chatId.Value,
+                    _localizationService.GetTranslateText(language, "Settings.SavedSuccess"),
+                    null,
+                    false,
+                    message.MessageThreadId,
+                    new CancellationToken());
+            }
+            else
+            {
+                await telegramBotService.SendTextMessageAsync(
+                    chatId.Value,
+                    _localizationService.GetTranslateText(language, "Settings.SupportedTimezone"),
+                    null,
+                    false,
+                    message.MessageThreadId,
+                    new CancellationToken());
+            }
+        }
+    }
+    
+    private async Task HandlePrevCommand(
+        ITelegramBotService telegramBotService,
+        Message message,
+        [DisallowNull] long? chatId,
+        string language)
+    {
+        var replaceCommand = message.Text.ToLower()
+            .Replace("@", string.Empty)
+            .Replace(telegramBotService.BotUsername, string.Empty)
+            .Replace(PREVEOUS_DAY_COMMAND, string.Empty)
+            .Trim();
+
+        string sendMessage;
+        var previousDayTime = TimeParserHelper.ParseTime(replaceCommand);
+        if (previousDayTime != TimeSpan.Zero)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var serviceProvider = scope.ServiceProvider;
+            var databaseSaveService = serviceProvider.GetRequiredService<IDatabaseSaveService>();
+            var isSavedPreviousDay = await databaseSaveService.SaveSessionRecordPreviousDay(message, previousDayTime);
+
+            sendMessage = isSavedPreviousDay ? 
+                _localizationService.GetTranslateText(language, "Prev.Success") : 
+                _localizationService.GetTranslateText(language, "Prev.MoreThan24Hours");;
+        }
+        else
+        {
+            sendMessage = _localizationService.GetTranslateText(language, "Prev.NotSetTime");
+        }
+        
+        await telegramBotService.SendTextMessageAsync(
+            chatId.Value,
+            sendMessage,
+            null,
+            false,
+            message.MessageThreadId,
+            new CancellationToken());
     }
 }

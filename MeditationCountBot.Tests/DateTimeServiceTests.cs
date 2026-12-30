@@ -52,4 +52,72 @@ public class DateTimeServiceTests
         Assert.Equal(38, now.Minute);
         Assert.Equal(57, now.Second);
     }
+    
+    [Fact]
+    public void FirstDayOfWeekTest()
+    {
+        var dateTimeService = new DateTimeService();
+        Assert.Equal(DateTime.Parse("2025-02-03 21:00:00"), dateTimeService.FirstDayOfWeek(DateTime.Parse("2025-02-05 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-03-31 21:00:00"), dateTimeService.FirstDayOfWeek(DateTime.Parse("2025-03-31 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-04-07 21:00:00"), dateTimeService.FirstDayOfWeek(DateTime.Parse("2025-04-12 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-12-29 21:00:00"), dateTimeService.FirstDayOfWeek(DateTime.Parse("2025-12-31 21:00:00")));
+    }
+    
+    [Fact]
+    public void LastDayOfWeekTest()
+    {
+        var dateTimeService = new DateTimeService();
+        Assert.Equal(DateTime.Parse("2025-02-09 21:00:00"), dateTimeService.LastDayOfWeek(DateTime.Parse("2025-02-03 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-02-09 21:00:00"), dateTimeService.LastDayOfWeek(DateTime.Parse("2025-02-04 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-02-09 21:00:00"), dateTimeService.LastDayOfWeek(DateTime.Parse("2025-02-05 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-02-09 21:00:00"), dateTimeService.LastDayOfWeek(DateTime.Parse("2025-02-06 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-02-09 21:00:00"), dateTimeService.LastDayOfWeek(DateTime.Parse("2025-02-07 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-02-09 21:00:00"), dateTimeService.LastDayOfWeek(DateTime.Parse("2025-02-08 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-02-09 21:00:00"), dateTimeService.LastDayOfWeek(DateTime.Parse("2025-02-09 21:00:00")));
+        
+        Assert.Equal(DateTime.Parse("2025-04-06 21:00:00"), dateTimeService.LastDayOfWeek(DateTime.Parse("2025-03-31 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-04-13 21:00:00"), dateTimeService.LastDayOfWeek(DateTime.Parse("2025-04-12 21:00:00")));
+        Assert.Equal(DateTime.Parse("2026-01-04 21:00:00"), dateTimeService.LastDayOfWeek(DateTime.Parse("2025-12-31 21:00:00")));
+    }
+    
+    [Fact]
+    public void FirstDayOfMonthTest()
+    {
+        var dateTimeService = new DateTimeService();
+        Assert.Equal(DateTime.Parse("2025-02-01 21:00:00"), dateTimeService.FirstDayOfMonth(DateTime.Parse("2025-02-05 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-03-01 21:00:00"), dateTimeService.FirstDayOfMonth(DateTime.Parse("2025-03-31 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-04-01 21:00:00"), dateTimeService.FirstDayOfMonth(DateTime.Parse("2025-04-12 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-12-01 21:00:00"), dateTimeService.FirstDayOfMonth(DateTime.Parse("2025-12-31 21:00:00")));
+    }
+    
+    [Fact]
+    public void LastDayOfMonthTest()
+    {
+        var dateTimeService = new DateTimeService();
+        Assert.Equal(DateTime.Parse("2025-02-28 21:00:00"), dateTimeService.LastDayOfMonth(DateTime.Parse("2025-02-05 21:00:00")));
+        Assert.Equal(DateTime.Parse("2024-02-29 21:00:00"), dateTimeService.LastDayOfMonth(DateTime.Parse("2024-02-05 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-03-31 21:00:00"), dateTimeService.LastDayOfMonth(DateTime.Parse("2025-03-31 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-04-30 21:00:00"), dateTimeService.LastDayOfMonth(DateTime.Parse("2025-04-12 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-12-31 21:00:00"), dateTimeService.LastDayOfMonth(DateTime.Parse("2025-12-31 21:00:00")));
+    }
+    
+    [Fact]
+    public void FirsDayOfYearTest()
+    {
+        var dateTimeService = new DateTimeService();
+        Assert.Equal(DateTime.Parse("2025-01-01 21:00:00"), dateTimeService.FirstDayOfYear(DateTime.Parse("2025-02-05 21:00:00")));
+        Assert.Equal(DateTime.Parse("2024-01-01 21:00:00"), dateTimeService.FirstDayOfYear(DateTime.Parse("2024-02-05 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-01-01 21:00:00"), dateTimeService.FirstDayOfYear(DateTime.Parse("2025-12-31 21:00:00")));
+    }
+    
+    [Fact]
+    public void LastDayOfYearTest()
+    {
+        var dateTimeService = new DateTimeService();
+        Assert.Equal(DateTime.Parse("2025-12-31 21:00:00"), dateTimeService.LastDayOfYear(DateTime.Parse("2025-02-05 21:00:00")));
+        Assert.Equal(DateTime.Parse("2024-12-31 21:00:00"), dateTimeService.LastDayOfYear(DateTime.Parse("2024-02-05 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-12-31 21:00:00"), dateTimeService.LastDayOfYear(DateTime.Parse("2025-03-31 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-12-31 21:00:00"), dateTimeService.LastDayOfYear(DateTime.Parse("2025-04-12 21:00:00")));
+        Assert.Equal(DateTime.Parse("2025-12-31 21:00:00"), dateTimeService.LastDayOfYear(DateTime.Parse("2025-12-31 21:00:00")));
+    }
 }

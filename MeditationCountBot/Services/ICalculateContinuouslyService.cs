@@ -1,8 +1,8 @@
-using MeditationCountBot.Dto;
+using MeditationCountBot.Data.Models;
 
 namespace MeditationCountBot.Services;
 
 public interface ICalculateContinuouslyService
 {
-    void CalculateContinuouslyDays(CounterDto counterDto, DateTime dateTime);
+    void CalculateContinuouslyDays(List<ChatUserModel> chatParticipants, DateTime dateTimeWithTimeZone, TimeSpan timezone);
 }

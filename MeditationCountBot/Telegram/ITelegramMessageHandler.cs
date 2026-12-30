@@ -1,12 +1,11 @@
-using Telegram.Bot.Polling;
+using Telegram.Bot;
 using Telegram.Bot.Types;
-using Telegram.Bot.Types.Enums;
 
 namespace MeditationCountBot.Telegram;
 
 public interface ITelegramMessageHandler
 {
-    Task HandleErrorAsync(Exception exception, HandleErrorSource source);
+    Task HandleErrorAsync(ITelegramBotClient botClient, Exception exception, CancellationToken cancellationToken);
 
-    Task HandleMessageAsync(Message msg, UpdateType type);
+    Task HandleUpdateAsync(ITelegramBotService telegramBotService, ITelegramBotClient botClient, Update update, CancellationToken cancellationToken);
 }

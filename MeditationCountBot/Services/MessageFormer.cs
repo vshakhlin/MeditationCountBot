@@ -1,6 +1,6 @@
 using System.Text;
-using MeditationCountBot.Dto;
-using Telegram.Bot.Extensions;
+using MeditationCountBot.Data.Models;
+using MeditationCountBot.Services.Translate;
 
 namespace MeditationCountBot.Services;
 
@@ -8,76 +8,105 @@ public class MessageFormer : IMessageFormer
 {
     private readonly ITimeFormatter _timeFormatter;
     private readonly IPraiseAndCheerMessage _praiseAndCheerMessage;
-    private readonly IMessageProvider _messageProvider;
-    
-    public MessageFormer(ITimeFormatter timeFormatter, IPraiseAndCheerMessage praiseAndCheerMessage, IMessageProvider messageProvider)
+    private readonly ILocalizationService _localizationService;
+
+    public MessageFormer(
+        ITimeFormatter timeFormatter,
+        IPraiseAndCheerMessage praiseAndCheerMessage,
+        ILocalizationService localizationService)
     {
         _timeFormatter = timeFormatter;
         _praiseAndCheerMessage = praiseAndCheerMessage;
-        _messageProvider = messageProvider;
+        _localizationService = localizationService;
     }
 
-    public string CreateMessage(CounterDto counterDto)
+    public string CreateMessage(ChatModel chat, TimeSpan totalTodayTime)
     {
+        var language = chat.Language;
         var sb = new StringBuilder(
-            $"{_messageProvider.TogetherTimeMessage} {counterDto.Today.TotalMinutes} \\({counterDto.Today.Hours} {_timeFormatter.HoursFormat(counterDto.Today.Hours)} {counterDto.Today.Minutes} {_timeFormatter.MinutesFormat(counterDto.Today.Minutes)}\\)");
+            _localizationService.GetTranslateText(language, "TotalTime",
+                totalTodayTime.TotalMinutes,
+                totalTodayTime.Hours,
+                _timeFormatter.HoursFormat(totalTodayTime.Hours, language),
+                totalTodayTime.Minutes,
+                _timeFormatter.MinutesFormat(totalTodayTime.Minutes, language)));
 
-        if (counterDto.Yesterday != TimeSpan.Zero)
+        if (chat.YesterdayTime != TimeSpan.Zero)
         {
-            if (counterDto.Today > counterDto.Best)
-            {
-                sb.Append($"\nПоздравляю\\! У нас новый рекорд {counterDto.Today.TotalMinutes}");
-            }
-            else if (counterDto.Today > counterDto.Yesterday)
+            if (totalTodayTime > chat.BestTime)
             {
                 sb.Append(
-                    $"\nНа {counterDto.Today.TotalMinutes - counterDto.Yesterday.TotalMinutes} лучше чем вчера\\. {_praiseAndCheerMessage.GetRandomPraiseMessage()}");
+                    _localizationService.GetTranslateText(language, "NewRecord", totalTodayTime.TotalMinutes)
+                );
             }
-            else if (counterDto.Today < counterDto.Yesterday)
+            else if (totalTodayTime > chat.YesterdayTime)
             {
                 sb.Append(
-                    $"\nНа {counterDto.Yesterday.TotalMinutes - counterDto.Today.TotalMinutes} меньше чем вчера\\. {_praiseAndCheerMessage.GetRandomCheerMessage()}");
+                    _localizationService.GetTranslateText(
+                        language,
+                        "BetterThanYesterday",
+                        totalTodayTime.TotalMinutes - chat.YesterdayTime.TotalMinutes,
+                        _praiseAndCheerMessage.GetRandomPraiseMessage(language)));
+            }
+            else if (totalTodayTime < chat.YesterdayTime)
+            {
+                sb.Append(
+                    _localizationService.GetTranslateText(
+                        language,
+                        "WorseThanYesterday",
+                        chat.YesterdayTime.TotalMinutes - totalTodayTime.TotalMinutes,
+                        _praiseAndCheerMessage.GetRandomCheerMessage(language)));
             }
         }
 
         int lastDays = int.MaxValue;
-        foreach (var participantDto in counterDto.Participants.OrderByDescending(p => p.ContinuouslyDays))
+        foreach (var participantChat in chat.Users.OrderByDescending(p => p.ContinuouslyDays))
         {
-            if (participantDto.ContinuouslyDays <= 1)
+            if (participantChat.ContinuouslyDays <= 1)
             {
                 break;
             }
-            if (lastDays != participantDto.ContinuouslyDays)
+            if (lastDays != participantChat.ContinuouslyDays)
             {
-                lastDays = participantDto.ContinuouslyDays;
-                sb.Append($"\n\n{_messageProvider.ContinueMessage}{lastDays} {_timeFormatter.DaysFormat(lastDays)} подряд:");    
+                lastDays = participantChat.ContinuouslyDays;
+                sb.Append(_localizationService.GetTranslateText(
+                    language,
+                    "ContinuesDays",
+                    lastDays,
+                    _timeFormatter.DaysFormat(lastDays, language)));
             }
-            sb.Append($"\n \\- {FormatName(participantDto)}"); 
+            sb.Append($"\n \\- {FormatName(language, participantChat.User, participantChat.TotalTime.TotalMinutes)}"); 
             
         }
 
         return sb.ToString();
     }
     
-    private string FormatName(ParticipantDto participantDto)
+    private string FormatName(string language, UserModel user, double totalTimeMinutes)
     {
         var sb = new StringBuilder();
-        if (!string.IsNullOrEmpty(participantDto.FirstName))
+        if (!string.IsNullOrEmpty(user.FirstName))
         {
-            sb.Append(participantDto.FirstName);
+            sb.Append(user.FirstName);
         }
         
-        if (!string.IsNullOrEmpty(participantDto.LastName))
+        if (!string.IsNullOrEmpty(user.LastName))
         {
-            sb.Append(' ').Append(participantDto.LastName);
+            sb.Append(' ').Append(user.LastName);
         }
         
-        if (!string.IsNullOrEmpty(participantDto.Username))
+        if (!string.IsNullOrEmpty(user.Username))
         {
-            sb.Append(" (@").Append(participantDto.Username).Append(")");
+            sb.Append(" (@").Append(user.Username).Append(")");
         }
+        
+        sb.Append(' ').Append(
+            _localizationService.GetTranslateText(
+                language,
+                "TotalUserTime",
+                totalTimeMinutes));
 
-        return Markdown.Escape(sb.ToString());
+        return MarkdownHelper.Escape(sb.ToString());
     }
     
 }

@@ -4,5 +4,5 @@ namespace MeditationCountBot.Services;
 
 public interface ILogReader
 {
-    List<Update> ReadLogs(string logPath, string logFile);
+    List<Message> ReadLogs(string logPath, string logFile);
 }

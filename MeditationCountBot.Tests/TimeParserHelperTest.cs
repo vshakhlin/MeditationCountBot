@@ -50,6 +50,8 @@ public class TimeParserHelperTest
         Assert.Equal(TimeSpan.FromMinutes(25), TimeParserHelper.ParseTime("+25🙏"));
         Assert.Equal(TimeSpan.FromMinutes(15), TimeParserHelper.ParseTime("+15"));
         Assert.Equal(TimeSpan.FromMinutes(25), TimeParserHelper.ParseTime("+25🙏"));
+        Assert.Equal(TimeSpan.FromMinutes(3), TimeParserHelper.ParseTime("+3"));
+        Assert.Equal(TimeSpan.FromMinutes(1), TimeParserHelper.ParseTime("+1"));
     }
     
     [Fact]

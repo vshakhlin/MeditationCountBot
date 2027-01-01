@@ -1,5 +1,4 @@
 using MeditationCountBot.Data.Models;
-using MeditationCountBot.Dto;
 using MeditationCountBot.Services;
 
 namespace MeditationCountBot.Tests;

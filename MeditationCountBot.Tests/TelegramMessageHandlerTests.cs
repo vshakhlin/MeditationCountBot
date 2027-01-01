@@ -15,49 +15,6 @@ namespace MeditationCountBot.Tests;
 
 public class TelegramMessageHandlerTests
 {
-    private Dictionary<string, CounterDto> GetMockDict()
-    {
-        return new Dictionary<string, CounterDto>()
-        {
-            {
-                "-1002065988567", new CounterDto()
-                {
-                    ChatId = "-1002065988567",
-                    Best = TimeSpan.FromMinutes(480),
-                    Yesterday = TimeSpan.FromMinutes(320),
-                    Today = TimeSpan.FromMinutes(60),
-                    Settings = new SettingsDto()
-                    {
-                        TimeZone = TimeSpan.FromHours(3),
-                    },
-                    Participants = new List<ParticipantDto>()
-                    {
-                        new ParticipantDto()
-                        {
-                            Id = 453949424,
-                            LastName = "akbayev",
-                            FirstName = "beibit",
-                            Username = null,
-                            Total = TimeSpan.FromMinutes(60),
-                            ContinuouslyDays = 1,
-                            LastMeditation = DateTime.Parse("2024-07-23T18:20:52Z")
-                        },
-                        new ParticipantDto()
-                        {
-                            Id = 1083580632,
-                            LastName = "Po",
-                            FirstName = "Anna",
-                            Username = "AnnaPot23",
-                            Total = TimeSpan.FromMinutes(180),
-                            ContinuouslyDays = 0,
-                            LastMeditation = DateTime.Parse("2024-07-24T09:38:57Z")
-                        }
-                    }
-                }
-            }
-        };
-    }
-
     private Dictionary<string, List<MessageLog>> GetMockMessagesDict()
     {
         return new Dictionary<string, List<MessageLog>>()
@@ -84,15 +41,6 @@ public class TelegramMessageHandlerTests
                 }
             }
         };
-    }
-
-    private Mock<IJsonLoader> GetMockJsonLoader()
-    {
-        var mockJsonLoader = new Mock<IJsonLoader>();
-        mockJsonLoader
-            .Setup(_ => _.LoadAllJsons<CounterDto>(It.IsAny<string>()))
-            .ReturnsAsync(GetMockDict());
-        return mockJsonLoader;
     }
 
     private Mock<IJsonLoader> GetMockJsonLoaderForMessagesStore()
@@ -135,12 +83,8 @@ public class TelegramMessageHandlerTests
     [Fact]
     public async Task HandleMessageShouldSendStartMessageTest()
     {
-        var mockJsonLoader = GetMockJsonLoader();
         var mockJsonLoaderForMessagesStore = GetMockJsonLoaderForMessagesStore();
-        var mockDateTimeService = new Mock<IDateTimeService>();
         var mockBotClient = new Mock<ITelegramBotClient>();
-        var counterService = new CounterService(mockJsonLoader.Object, mockDateTimeService.Object);
-        await counterService.Initialize();
         var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
         await messagesStore.Initialize();
         var mockTelegramBotService = new Mock<ITelegramBotService>();
@@ -148,7 +92,6 @@ public class TelegramMessageHandlerTests
         var scopeFactory = ServiceScopeFactoryMock(DatabaseSaveServiceMock());
 
         var telegramMessageHandler = new TelegramMessageHandler(
-            counterService,
             Mock.Of<ILogger<TelegramMessageHandler>>(),
             messagesStore,
             scopeFactory,
@@ -182,10 +125,6 @@ public class TelegramMessageHandlerTests
                 It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Once);
 
-        mockJsonLoader.Verify(
-            _ => _.SaveToJsonAsync(It.IsAny<string>(), It.IsAny<CounterDto>(), It.IsAny<string>(), It.IsAny<bool>()),
-            Times.Never);
-
         mockJsonLoaderForMessagesStore.Verify(
             _ => _.SaveToJsonAsync(
                 It.IsAny<string>(),
@@ -198,13 +137,8 @@ public class TelegramMessageHandlerTests
     [Fact]
     public async Task HandleMessageShouldSendInstructionMessageTest()
     {
-        var mockJsonLoader = GetMockJsonLoader();
         var mockJsonLoaderForMessagesStore = GetMockJsonLoaderForMessagesStore();
-        var mockDateTimeService = new Mock<IDateTimeService>();
         var mockBotClient = new TelegramBotClientMock();
-
-        var counterService = new CounterService(mockJsonLoader.Object, mockDateTimeService.Object);
-        await counterService.Initialize();
         var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
         await messagesStore.Initialize();
         var mockTelegramBotService = new Mock<ITelegramBotService>();
@@ -226,7 +160,6 @@ public class TelegramMessageHandlerTests
         var scopeFactory = ServiceScopeFactoryMock(DatabaseSaveServiceMock());
 
         var telegramMessageHandler = new TelegramMessageHandler(
-            counterService,
             Mock.Of<ILogger<TelegramMessageHandler>>(),
             messagesStore,
             scopeFactory,
@@ -265,10 +198,6 @@ public class TelegramMessageHandlerTests
                 It.IsAny<CancellationToken>()), 
             Times.Once);
 
-        mockJsonLoader.Verify(
-            _ => _.SaveToJsonAsync(It.IsAny<string>(), It.IsAny<CounterDto>(), It.IsAny<string>(), It.IsAny<bool>()),
-            Times.Never);
-
         mockJsonLoaderForMessagesStore.Verify(
             _ => _.SaveToJsonAsync(
                 It.IsAny<string>(),
@@ -277,16 +206,537 @@ public class TelegramMessageHandlerTests
                 It.IsAny<bool>()),
             Times.Never);
     }
+    
+    [Fact]
+    public async Task HandleMessageShouldSavePrevCommandTest()
+    {
+        var mockJsonLoaderForMessagesStore = GetMockJsonLoaderForMessagesStore();
+        var mockBotClient = new TelegramBotClientMock();
+        var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
+        await messagesStore.Initialize();
+        var mockTelegramBotService = new Mock<ITelegramBotService>();
+        mockTelegramBotService.SetupGet(_ => _.BotUsername).Returns("usernamebot");
+        var admin = new ChatMemberAdministrator
+        {
+            User = new User()
+            {
+                Id = 453949424,
+                IsBot = false,
+                LastName = "akbayev",
+                FirstName = "beibit",
+                Username = null,
+            }
+        };
+        mockTelegramBotService.Setup(_ => _.GetChatAdministratorsAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([admin]);
+
+        var databaseSaveService = DatabaseSaveServiceMock();
+        var scopeFactory = ServiceScopeFactoryMock(databaseSaveService);
+
+        var telegramMessageHandler = new TelegramMessageHandler(
+            Mock.Of<ILogger<TelegramMessageHandler>>(),
+            messagesStore,
+            scopeFactory,
+            new LocalizationService());
+
+        await telegramMessageHandler.HandleUpdateAsync(mockTelegramBotService.Object, mockBotClient, new Update()
+        {
+            Message = new Message()
+            {
+                Text = "/prev +3",
+                From = new User()
+                {
+                    Id = 453949424,
+                    IsBot = false,
+                    LastName = "akbayev",
+                    FirstName = "beibit",
+                    Username = null,
+                },
+                Date = DateTime.Parse("2024-07-24T09:38:57Z"),
+                Chat = new Chat()
+                {
+                    Id = -1002065988567,
+                    Type = ChatType.Supergroup,
+                    Title = "Ретрит на АЛТАЕ 11-18",
+                },
+            }
+        }, new CancellationToken());
+
+        databaseSaveService.Verify(
+            _ => _.SaveSessionRecordPreviousDay(It.IsAny<Message>(), It.IsAny<TimeSpan>()),
+            Times.Once);
+
+        mockTelegramBotService.Verify(
+            _ => _.SendTextMessageAsync(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleEditedPrevCommandAfterReactionShouldIgnoreTest()
+    {
+        var mockJsonLoaderForMessagesStore = GetMockJsonLoaderForMessagesStore();
+        var mockBotClient = new TelegramBotClientMock();
+        var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
+        await messagesStore.Initialize();
+        var mockTelegramBotService = new Mock<ITelegramBotService>();
+        mockTelegramBotService.SetupGet(_ => _.BotUsername).Returns("usernamebot");
+
+        var databaseSaveService = DatabaseSaveServiceMock();
+        databaseSaveService
+            .Setup(_ => _.GetOrCreateChat(It.IsAny<Chat>()))
+            .ReturnsAsync(new ChatModel { Language = "en" });
+        databaseSaveService
+            .Setup(_ => _.SaveSessionRecordPreviousDay(It.IsAny<Message>(), It.IsAny<TimeSpan>()))
+            .ReturnsAsync(true);
+
+        var scopeFactory = ServiceScopeFactoryMock(databaseSaveService);
+
+        var telegramMessageHandler = new TelegramMessageHandler(
+            Mock.Of<ILogger<TelegramMessageHandler>>(),
+            messagesStore,
+            scopeFactory,
+            new LocalizationService());
+
+        var originalMessage = new Message()
+        {
+            MessageId = 200,
+            Text = "/prev +10",
+            From = new User()
+            {
+                Id = 453949424,
+                IsBot = false,
+                FirstName = "beibit",
+            },
+            Date = DateTime.Parse("2026-11-01T01:20:00Z"),
+            Chat = new Chat()
+            {
+                Id = -1002065988567,
+                Type = ChatType.Supergroup,
+                Title = "Test",
+            },
+        };
+
+        await telegramMessageHandler.HandleUpdateAsync(mockTelegramBotService.Object, mockBotClient, new Update()
+        {
+            Message = originalMessage
+        }, new CancellationToken());
+
+        var editedAfterReaction = new Message()
+        {
+            MessageId = 200,
+            Text = "/prev +10",
+            From = originalMessage.From,
+            Date = originalMessage.Date,
+            EditDate = DateTime.Parse("2026-11-01T12:03:00Z"),
+            Chat = originalMessage.Chat,
+        };
+
+        await telegramMessageHandler.HandleUpdateAsync(mockTelegramBotService.Object, mockBotClient, new Update()
+        {
+            EditedMessage = editedAfterReaction
+        }, new CancellationToken());
+
+        mockTelegramBotService.Verify(
+            _ => _.SendTextMessageAsync(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleReactionUpdateShouldIgnoreTest()
+    {
+        var mockJsonLoaderForMessagesStore = GetMockJsonLoaderForMessagesStore();
+        var mockBotClient = new TelegramBotClientMock();
+        var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
+        await messagesStore.Initialize();
+        var mockTelegramBotService = new Mock<ITelegramBotService>();
+        mockTelegramBotService.SetupGet(_ => _.BotUsername).Returns("usernamebot");
+        var databaseSaveService = DatabaseSaveServiceMock();
+
+        var telegramMessageHandler = new TelegramMessageHandler(
+            Mock.Of<ILogger<TelegramMessageHandler>>(),
+            messagesStore,
+            ServiceScopeFactoryMock(databaseSaveService),
+            new LocalizationService());
+
+        var reactionUpdate = Newtonsoft.Json.JsonConvert.DeserializeObject<Update>("""
+            {"update_id":1,"message_reaction":{"chat":{"id":-1002065988567,"type":"supergroup","title":"Test"},"message_id":200,"user":{"id":111,"is_bot":false,"first_name":"Liker"},"date":1793520180,"old_reaction":[],"new_reaction":[{"type":"emoji","emoji":"\uD83D\uDC4D"}]}}
+            """);
+
+        await telegramMessageHandler.HandleUpdateAsync(
+            mockTelegramBotService.Object,
+            mockBotClient,
+            reactionUpdate!,
+            new CancellationToken());
+
+        mockTelegramBotService.Verify(
+            _ => _.SendTextMessageAsync(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        databaseSaveService.Verify(
+            _ => _.SaveSessionRecordPreviousDay(It.IsAny<Message>(), It.IsAny<TimeSpan>()),
+            Times.Never);
+        databaseSaveService.Verify(
+            _ => _.SaveSessionRecordAndUpdateChatUser(It.IsAny<Message>(), It.IsAny<TimeSpan>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task HandleUnchangedEditedMinutesMessageAfterReactionShouldIgnoreTest()
+    {
+        var mockJsonLoaderForMessagesStore = GetMockJsonLoaderForMessagesStore();
+        var mockBotClient = new Mock<ITelegramBotClient>();
+        var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
+        await messagesStore.Initialize();
+        var mockTelegramBotService = new Mock<ITelegramBotService>();
+        mockTelegramBotService.SetupGet(_ => _.BotUsername).Returns("usernamebot");
+        var databaseSaveService = DatabaseSaveServiceMock();
+
+        var telegramMessageHandler = new TelegramMessageHandler(
+            Mock.Of<ILogger<TelegramMessageHandler>>(),
+            messagesStore,
+            ServiceScopeFactoryMock(databaseSaveService),
+            new LocalizationService());
+
+        await telegramMessageHandler.HandleUpdateAsync(mockTelegramBotService.Object, mockBotClient.Object, new Update()
+        {
+            EditedMessage = new Message()
+            {
+                MessageId = 145,
+                Text = "+20",
+                EditDate = DateTime.Parse("2026-11-01T12:03:00Z"),
+                From = new User()
+                {
+                    Id = 453949424,
+                    IsBot = false,
+                    FirstName = "beibit",
+                },
+                Date = DateTime.Parse("2024-07-23T18:20:52Z"),
+                Chat = new Chat()
+                {
+                    Id = -1002065988567,
+                    Type = ChatType.Supergroup,
+                    Title = "Test",
+                },
+            }
+        }, new CancellationToken());
+        mockJsonLoaderForMessagesStore.Verify(
+            _ => _.SaveToJsonAsync(It.IsAny<string>(), It.IsAny<List<MessageLog>>(), It.IsAny<string>(), It.IsAny<bool>()),
+            Times.Never);
+        databaseSaveService.Verify(
+            _ => _.ReSaveSessionRecordAndUpdateChatUser(It.IsAny<Message>(), It.IsAny<TimeSpan>(), It.IsAny<TimeSpan>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task HandleReactionOnMinutesMessageMissingFromStoreShouldIgnoreTest()
+    {
+        var mockJsonLoaderForMessagesStore = new Mock<IJsonLoader>();
+        mockJsonLoaderForMessagesStore
+            .Setup(_ => _.LoadAllJsons<List<MessageLog>>(It.IsAny<string>()))
+            .ReturnsAsync(new Dictionary<string, List<MessageLog>>());
+        var mockBotClient = new Mock<ITelegramBotClient>();
+        var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
+        await messagesStore.Initialize();
+        var mockTelegramBotService = new Mock<ITelegramBotService>();
+        mockTelegramBotService.SetupGet(_ => _.BotUsername).Returns("usernamebot");
+        var databaseSaveService = DatabaseSaveServiceMock();
+        databaseSaveService
+            .Setup(_ => _.GetSessionRecordByMessageId(It.IsAny<long>(), It.IsAny<int>()))
+            .ReturnsAsync(new SessionRecordModel
+            {
+                Id = 1,
+                MessageId = 6693,
+                UserId = 888,
+                ChatId = 160,
+                CountSeconds = TimeSpan.FromMinutes(30).TotalSeconds,
+                RecordedAt = DateTime.UtcNow,
+            });
+
+        var telegramMessageHandler = new TelegramMessageHandler(
+            Mock.Of<ILogger<TelegramMessageHandler>>(),
+            messagesStore,
+            ServiceScopeFactoryMock(databaseSaveService),
+            new LocalizationService());
+
+        await telegramMessageHandler.HandleUpdateAsync(mockTelegramBotService.Object, mockBotClient.Object, new Update()
+        {
+            EditedMessage = new Message()
+            {
+                MessageId = 6693,
+                Text = "Доброе утро!\n+30",
+                EditDate = DateTime.Parse("2026-12-30T12:07:06Z"),
+                From = new User()
+                {
+                    Id = 1209549101,
+                    IsBot = false,
+                    FirstName = "Екатерина",
+                    LastName = "Сухова",
+                    Username = "EkSuh",
+                },
+                Date = DateTime.Parse("2026-12-30T02:36:28Z"),
+                Chat = new Chat()
+                {
+                    Id = -1002462891925,
+                    Type = ChatType.Supergroup,
+                    Title = "8 - 16 июля 2025г. Премиум-ретрит в Карелии",
+                },
+            }
+        }, new CancellationToken());
+        databaseSaveService.Verify(
+            _ => _.ReSaveSessionRecordAndUpdateChatUser(It.IsAny<Message>(), It.IsAny<TimeSpan>(), It.IsAny<TimeSpan>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task HandleReactionOnMinutesMessageShouldIgnoreWhenDatabaseTimeMatchesTest()
+    {
+        var mockJsonLoaderForMessagesStore = new Mock<IJsonLoader>();
+        mockJsonLoaderForMessagesStore
+            .Setup(_ => _.LoadAllJsons<List<MessageLog>>(It.IsAny<string>()))
+            .ReturnsAsync(new Dictionary<string, List<MessageLog>>());
+        var mockBotClient = new Mock<ITelegramBotClient>();
+        var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
+        await messagesStore.Initialize();
+        var mockTelegramBotService = new Mock<ITelegramBotService>();
+        mockTelegramBotService.SetupGet(_ => _.BotUsername).Returns("usernamebot");
+        var databaseSaveService = DatabaseSaveServiceMock();
+        databaseSaveService
+            .Setup(_ => _.GetSessionRecordByMessageId(It.IsAny<long>(), It.IsAny<int>()))
+            .ReturnsAsync(new SessionRecordModel
+            {
+                Id = 1,
+                MessageId = 6693,
+                UserId = 888,
+                ChatId = 160,
+                CountSeconds = TimeSpan.FromMinutes(30).TotalSeconds,
+                RecordedAt = DateTime.UtcNow,
+            });
+
+        var telegramMessageHandler = new TelegramMessageHandler(
+            Mock.Of<ILogger<TelegramMessageHandler>>(),
+            messagesStore,
+            ServiceScopeFactoryMock(databaseSaveService),
+            new LocalizationService());
+
+        await telegramMessageHandler.HandleUpdateAsync(mockTelegramBotService.Object, mockBotClient.Object, new Update()
+        {
+            EditedMessage = new Message()
+            {
+                MessageId = 6693,
+                Text = "Доброе утро!\n+30",
+                EditDate = DateTime.Parse("2026-12-30T12:07:06Z"),
+                From = new User()
+                {
+                    Id = 1209549101,
+                    IsBot = false,
+                    FirstName = "Екатерина",
+                    LastName = "Сухова",
+                    Username = "EkSuh",
+                },
+                Date = DateTime.Parse("2026-12-30T02:36:28Z"),
+                Chat = new Chat()
+                {
+                    Id = -1002462891925,
+                    Type = ChatType.Supergroup,
+                    Title = "8 - 16 июля 2025г. Премиум-ретрит в Карелии",
+                },
+            }
+        }, new CancellationToken());
+        databaseSaveService.Verify(
+            _ => _.ReSaveSessionRecordAndUpdateChatUser(It.IsAny<Message>(), It.IsAny<TimeSpan>(), It.IsAny<TimeSpan>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task HandleRealEditShouldRecountFromDatabaseWhenStoreIsEmptyTest()
+    {
+        var mockJsonLoaderForMessagesStore = new Mock<IJsonLoader>();
+        mockJsonLoaderForMessagesStore
+            .Setup(_ => _.LoadAllJsons<List<MessageLog>>(It.IsAny<string>()))
+            .ReturnsAsync(new Dictionary<string, List<MessageLog>>());
+        var mockBotClient = new Mock<ITelegramBotClient>();
+        var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
+        await messagesStore.Initialize();
+        var mockTelegramBotService = new Mock<ITelegramBotService>();
+        mockTelegramBotService.SetupGet(_ => _.BotUsername).Returns("usernamebot");
+        var databaseSaveService = DatabaseSaveServiceMock();
+        databaseSaveService
+            .Setup(_ => _.GetSessionRecordByMessageId(It.IsAny<long>(), It.IsAny<int>()))
+            .ReturnsAsync(new SessionRecordModel
+            {
+                Id = 1,
+                MessageId = 145,
+                UserId = 1,
+                ChatId = 1,
+                CountSeconds = TimeSpan.FromMinutes(15).TotalSeconds,
+                RecordedAt = DateTime.UtcNow,
+            });
+
+        var telegramMessageHandler = new TelegramMessageHandler(
+            Mock.Of<ILogger<TelegramMessageHandler>>(),
+            messagesStore,
+            ServiceScopeFactoryMock(databaseSaveService),
+            new LocalizationService());
+
+        await telegramMessageHandler.HandleUpdateAsync(mockTelegramBotService.Object, mockBotClient.Object, new Update()
+        {
+            EditedMessage = new Message()
+            {
+                MessageId = 145,
+                Text = "+30",
+                EditDate = DateTime.Parse("2026-11-01T12:03:00Z"),
+                From = new User()
+                {
+                    Id = 453949424,
+                    IsBot = false,
+                    FirstName = "beibit",
+                },
+                Date = DateTime.Parse("2024-07-23T18:20:52Z"),
+                Chat = new Chat()
+                {
+                    Id = -1002065988567,
+                    Type = ChatType.Supergroup,
+                    Title = "Test",
+                },
+            }
+        }, new CancellationToken());
+
+        databaseSaveService.Verify(
+            _ => _.ReSaveSessionRecordAndUpdateChatUser(
+                It.IsAny<Message>(),
+                It.Is<TimeSpan>(time => time == TimeSpan.FromMinutes(30)),
+                It.Is<TimeSpan>(diff => diff == TimeSpan.FromMinutes(15))),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleDuplicateMinutesMessageShouldIgnoreWhenSessionExistsTest()
+    {
+        var mockJsonLoaderForMessagesStore = new Mock<IJsonLoader>();
+        mockJsonLoaderForMessagesStore
+            .Setup(_ => _.LoadAllJsons<List<MessageLog>>(It.IsAny<string>()))
+            .ReturnsAsync(new Dictionary<string, List<MessageLog>>());
+        var mockBotClient = new Mock<ITelegramBotClient>();
+        var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
+        await messagesStore.Initialize();
+        var mockTelegramBotService = new Mock<ITelegramBotService>();
+        mockTelegramBotService.SetupGet(_ => _.BotUsername).Returns("usernamebot");
+        var databaseSaveService = DatabaseSaveServiceMock();
+        databaseSaveService
+            .Setup(_ => _.GetOrCreateChat(It.IsAny<Chat>()))
+            .ReturnsAsync(new ChatModel { Language = "en" });
+        databaseSaveService
+            .Setup(_ => _.GetSessionRecordByMessageId(It.IsAny<long>(), It.IsAny<int>()))
+            .ReturnsAsync(new SessionRecordModel
+            {
+                Id = 1,
+                MessageId = 145,
+                UserId = 1,
+                ChatId = 1,
+                CountSeconds = TimeSpan.FromMinutes(20).TotalSeconds,
+                RecordedAt = DateTime.UtcNow,
+            });
+
+        var telegramMessageHandler = new TelegramMessageHandler(
+            Mock.Of<ILogger<TelegramMessageHandler>>(),
+            messagesStore,
+            ServiceScopeFactoryMock(databaseSaveService),
+            new LocalizationService());
+
+        await telegramMessageHandler.HandleUpdateAsync(mockTelegramBotService.Object, mockBotClient.Object, new Update()
+        {
+            Message = new Message()
+            {
+                MessageId = 145,
+                Text = "+20",
+                From = new User()
+                {
+                    Id = 453949424,
+                    IsBot = false,
+                    FirstName = "beibit",
+                },
+                Date = DateTime.Parse("2024-07-23T18:20:52Z"),
+                Chat = new Chat()
+                {
+                    Id = -1002065988567,
+                    Type = ChatType.Supergroup,
+                    Title = "Test",
+                },
+            }
+        }, new CancellationToken());
+        databaseSaveService.Verify(
+            _ => _.SaveSessionRecordAndUpdateChatUser(It.IsAny<Message>(), It.IsAny<TimeSpan>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task HandleRedeliveredPrevCommandAsNewMessageShouldIgnoreTest()
+    {
+        var mockJsonLoaderForMessagesStore = GetMockJsonLoaderForMessagesStore();
+        var mockBotClient = new TelegramBotClientMock();
+        var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
+        await messagesStore.Initialize();
+        var mockTelegramBotService = new Mock<ITelegramBotService>();
+        mockTelegramBotService.SetupGet(_ => _.BotUsername).Returns("usernamebot");
+
+        var databaseSaveService = DatabaseSaveServiceMock();
+        databaseSaveService
+            .Setup(_ => _.GetOrCreateChat(It.IsAny<Chat>()))
+            .ReturnsAsync(new ChatModel { Language = "en" });
+        databaseSaveService
+            .Setup(_ => _.SaveSessionRecordPreviousDay(It.IsAny<Message>(), It.IsAny<TimeSpan>()))
+            .ReturnsAsync(true);
+
+        var telegramMessageHandler = new TelegramMessageHandler(
+            Mock.Of<ILogger<TelegramMessageHandler>>(),
+            messagesStore,
+            ServiceScopeFactoryMock(databaseSaveService),
+            new LocalizationService());
+
+        var chat = new Chat()
+        {
+            Id = -1002065988567,
+            Type = ChatType.Supergroup,
+            Title = "Test",
+        };
+
+        await telegramMessageHandler.HandleUpdateAsync(mockTelegramBotService.Object, mockBotClient, new Update()
+        {
+            Message = new Message()
+            {
+                MessageId = 200,
+                Text = "/prev +10",
+                From = new User() { Id = 453949424, IsBot = false, FirstName = "beibit" },
+                Date = DateTime.Parse("2026-11-01T01:20:00Z"),
+                Chat = chat,
+            }
+        }, new CancellationToken());
+
+        await telegramMessageHandler.HandleUpdateAsync(mockTelegramBotService.Object, mockBotClient, new Update()
+        {
+            Message = new Message()
+            {
+                MessageId = 200,
+                Text = "/prev +10",
+                EditDate = DateTime.Parse("2026-11-01T12:03:00Z"),
+                From = new User() { Id = 111, IsBot = false, FirstName = "Liker" },
+                Date = DateTime.Parse("2026-11-01T01:20:00Z"),
+                Chat = chat,
+            }
+        }, new CancellationToken());
+
+        mockTelegramBotService.Verify(
+            _ => _.SendTextMessageAsync(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        databaseSaveService.Verify(
+            _ => _.SaveSessionRecordPreviousDay(It.IsAny<Message>(), It.IsAny<TimeSpan>()),
+            Times.Once);
+    }
 
     [Fact]
     public async Task HandleMessageShouldSaveToMessagesStoreTest()
     {
-        var mockJsonLoader = GetMockJsonLoader();
         var mockJsonLoaderForMessagesStore = GetMockJsonLoaderForMessagesStore();
-        var mockDateTimeService = new Mock<IDateTimeService>();
         var mockBotClient = new Mock<ITelegramBotClient>();
-        var counterService = new CounterService(mockJsonLoader.Object, mockDateTimeService.Object);
-        await counterService.Initialize();
         var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
         await messagesStore.Initialize();
         var mockTelegramBotService = new Mock<ITelegramBotService>();
@@ -294,7 +744,6 @@ public class TelegramMessageHandlerTests
         var scopeFactory = ServiceScopeFactoryMock(DatabaseSaveServiceMock());
 
         var telegramMessageHandler = new TelegramMessageHandler(
-            counterService,
             Mock.Of<ILogger<TelegramMessageHandler>>(),
             messagesStore,
             scopeFactory,
@@ -323,10 +772,6 @@ public class TelegramMessageHandlerTests
             }
         }, new CancellationToken());
 
-        mockJsonLoader.Verify(
-            _ => _.SaveToJsonAsync(It.IsAny<string>(), It.IsAny<CounterDto>(), It.IsAny<string>(), It.IsAny<bool>()),
-            Times.Never);
-
         mockJsonLoaderForMessagesStore.Verify(
             _ => _.SaveToJsonAsync(
                 It.IsAny<string>(),
@@ -341,12 +786,8 @@ public class TelegramMessageHandlerTests
     [Fact]
     public async Task HandleMessageShouldUpdateCounterTest()
     {
-        var mockJsonLoader = GetMockJsonLoader();
         var mockJsonLoaderForMessagesStore = GetMockJsonLoaderForMessagesStore();
-        var mockDateTimeService = new Mock<IDateTimeService>();
         var mockBotClient = new Mock<ITelegramBotClient>();
-        var counterService = new CounterService(mockJsonLoader.Object, mockDateTimeService.Object);
-        await counterService.Initialize();
         var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
         await messagesStore.Initialize();
         var mockTelegramBotService = new Mock<ITelegramBotService>();
@@ -355,7 +796,6 @@ public class TelegramMessageHandlerTests
         var scopeFactory = ServiceScopeFactoryMock(databaseSaveService);
 
         var telegramMessageHandler = new TelegramMessageHandler(
-            counterService,
             Mock.Of<ILogger<TelegramMessageHandler>>(),
             messagesStore,
             scopeFactory,
@@ -384,14 +824,6 @@ public class TelegramMessageHandlerTests
             }
         }, new CancellationToken());
 
-        mockJsonLoader.Verify(
-            _ => _.SaveToJsonAsync(
-                It.IsAny<string>(),
-                It.Is<CounterDto>(counter => counter.Today == TimeSpan.FromMinutes(80)),
-                It.IsAny<string>(),
-                It.IsAny<bool>()),
-            Times.Once);
-
         mockJsonLoaderForMessagesStore.Verify(
             _ => _.SaveToJsonAsync(
                 It.IsAny<string>(),
@@ -411,12 +843,8 @@ public class TelegramMessageHandlerTests
     [Fact]
     public async Task HandleMessageShouldUpdateCounterWhenEditMessageTest()
     {
-        var mockJsonLoader = GetMockJsonLoader();
         var mockJsonLoaderForMessagesStore = GetMockJsonLoaderForMessagesStore();
-        var mockDateTimeService = new Mock<IDateTimeService>();
         var mockBotClient = new Mock<ITelegramBotClient>();
-        var counterService = new CounterService(mockJsonLoader.Object, mockDateTimeService.Object);
-        await counterService.Initialize();
         var messagesStore = new MessagesStore(mockJsonLoaderForMessagesStore.Object);
         await messagesStore.Initialize();
         var mockTelegramBotService = new Mock<ITelegramBotService>();
@@ -424,7 +852,7 @@ public class TelegramMessageHandlerTests
 
         var databaseSaveService = DatabaseSaveServiceMock();
         databaseSaveService
-            .Setup(_ => _.GetSessionRecordByMessageId(It.Is<int>(id => id == 146)))
+            .Setup(_ => _.GetSessionRecordByMessageId(It.IsAny<long>(), It.Is<int>(id => id == 146)))
             .ReturnsAsync(new SessionRecordModel()
             {
                 Id = 1,
@@ -438,7 +866,6 @@ public class TelegramMessageHandlerTests
         var scopeFactory = ServiceScopeFactoryMock(databaseSaveService);
 
         var telegramMessageHandler = new TelegramMessageHandler(
-            counterService,
             Mock.Of<ILogger<TelegramMessageHandler>>(),
             messagesStore,
             scopeFactory,
@@ -467,14 +894,6 @@ public class TelegramMessageHandlerTests
                 },
             }
         }, new CancellationToken());
-
-        mockJsonLoader.Verify(
-            _ => _.SaveToJsonAsync(
-                It.IsAny<string>(),
-                It.Is<CounterDto>(counter => counter.Today == TimeSpan.FromMinutes(80)),
-                It.IsAny<string>(),
-                It.IsAny<bool>()),
-            Times.Once);
 
         mockJsonLoaderForMessagesStore.Verify(
             _ => _.SaveToJsonAsync(

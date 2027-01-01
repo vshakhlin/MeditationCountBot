@@ -11,7 +11,7 @@ public interface IDatabaseSaveService
     
     Task ReSaveSessionRecordAndUpdateChatUser(Message editedMessage, TimeSpan currentTime, TimeSpan diffTime);
     
-    Task<SessionRecordModel?> GetSessionRecordByMessageId(int editedMessageMessageId);
+    Task<SessionRecordModel?> GetSessionRecordByMessageId(long telegramChatId, int messageId);
 
     Task<bool> SaveSessionRecordPreviousDay(Message message, TimeSpan previousDaySessionTime);
 

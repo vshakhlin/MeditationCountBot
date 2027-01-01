@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using MeditationCountBot.Dto;
 using MeditationCountBot.Services;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
@@ -84,46 +83,6 @@ public class LogReaderTests
         }
 
         return dict;
-    }
-
-    [Fact]
-    public void ReadLogfile4()
-    {
-        var logs = File.ReadAllLines("..\\..\\..\\..\\backup\\logs\\log20250128.txt");
-        var path = "..\\..\\..\\..\\backup";
-        var flag = false;
-        var sb = new StringBuilder();
-        foreach (var logLine in logs)
-        {
-            if (logLine.Contains("ChatId"))
-            {
-                sb.Append("{");
-                flag = true;
-            }
-
-            if (flag && logLine.StartsWith("2025"))
-            {
-                flag = false;
-                var counter = JsonSerializer.Deserialize<CounterDto>(sb.ToString());
-                Console.WriteLine("-------------");
-                Console.WriteLine(counter.ChatId);
-                Console.WriteLine(counter.Participants.Count);
-                
-                var savedDtoJson = JsonSerializer.Serialize(counter, new JsonSerializerOptions()
-                {
-                    WriteIndented = true,
-                });
-
-                var fileName = $"{counter.ChatId}.json";
-                File.WriteAllText(Path.Combine(path, fileName), savedDtoJson);
-                sb.Clear();
-            }
-
-            if (flag)
-            {
-                sb.Append(logLine);
-            }
-        }
     }
 
     [Fact]

@@ -1,9 +1,9 @@
-using MeditationCountBot.Dto;
+using MeditationCountBot.Data.Repositories;
 using MeditationCountBot.Telegram;
 
 namespace MeditationCountBot.Services;
 
-public class FreeTextMessageSender(ITelegramMessageSender messageSender, IJsonLoader jsonLoader) : IFreeTextMessageSender
+public class FreeTextMessageSender(ITelegramMessageSender messageSender, IChatRepository chatRepository) : IFreeTextMessageSender
 {
     public async Task<List<string>> SendMessageToAllGroups(string message, string mode, CancellationToken cancellationToken)
     {
@@ -14,15 +14,17 @@ public class FreeTextMessageSender(ITelegramMessageSender messageSender, IJsonLo
         }
 
         var markdownMessage = MarkdownHelper.Escape(message);
-        var dict = await jsonLoader.LoadAllJsons<CounterDto>(JsonLoader.ChatsPath);
-        foreach (var counter in dict.Values)
+        var chats = await chatRepository.ListAllAsync();
+        foreach (var chat in chats)
         {
-            if (mode == "test" && counter.ChatId != "-455396485")
+            if (mode == "test" && chat.ChatId != -455396485)
             {
                 continue;
             }
-            await messageSender.SendMessage(counter.ChatId, markdownMessage, null, null, cancellationToken);
-            result.Add(counter.ChatId);
+
+            var chatId = chat.ChatId.ToString();
+            await messageSender.SendMessage(chatId, markdownMessage, null, null, cancellationToken);
+            result.Add(chatId);
         }
 
         return result;

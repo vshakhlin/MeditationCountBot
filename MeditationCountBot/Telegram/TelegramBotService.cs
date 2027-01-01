@@ -40,7 +40,7 @@ public class TelegramBotService : ITelegramBotService
     {
         var receiverOptions = new ReceiverOptions
         {
-            AllowedUpdates = { }, // receive all update types
+            AllowedUpdates = new[] { UpdateType.Message, UpdateType.EditedMessage },
         };
 
         botClient.StartReceiving(async (client, update, arg3) =>

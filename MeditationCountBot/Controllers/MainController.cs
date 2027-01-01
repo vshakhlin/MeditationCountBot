@@ -9,14 +9,12 @@ public class MainController : ControllerBase
 {
     private readonly ILogger<MainController> _logger;
     private readonly IMessagesStore _messagesStore;
-    private readonly ICounterService _counterService;
     private readonly ICalculateResultService _calculateResultService;
     private readonly IReCalculateResultService _reCalculateResultService;
     private readonly IFreeTextMessageSender _messageSender;
     private readonly ISyncService _syncService;
     public MainController(
         ILogger<MainController> logger,
-        ICounterService counterService,
         IMessagesStore messagesStore,
         ICalculateResultService calculateResultService,
         IFreeTextMessageSender messageSender,
@@ -24,7 +22,6 @@ public class MainController : ControllerBase
         ISyncService syncService)
     {
         _logger = logger;
-        _counterService = counterService;
         _messagesStore = messagesStore;
         _calculateResultService = calculateResultService;
         _messageSender = messageSender;
@@ -62,7 +59,6 @@ public class MainController : ControllerBase
     [HttpGet("reload", Name = "Reload from files")]
     public async Task<ActionResult<bool>> Reload()
     {
-        await _counterService.Reload();
         await _messagesStore.Reload();
 
         return Ok(true);

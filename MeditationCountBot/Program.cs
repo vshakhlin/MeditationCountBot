@@ -48,12 +48,10 @@ builder.Services.AddScoped<ISessionRecordRepository, SessionRecordRepository>();
 builder.Services.AddTransient<IMessageFormer, MessageFormer>();
 builder.Services.AddTransient<ICalculateResultService, CalculateResultService>();
 builder.Services.AddTransient<IPraiseAndCheerMessage, PraiseAndCheerMessage>();
-builder.Services.AddTransient<IMigrationService, MigrationService>(); // temp service
 builder.Services.AddSingleton<ILocalizationService, LocalizationService>();
 builder.Services.AddSingleton<ITelegramMessageHandler, TelegramMessageHandler>();
 builder.Services.AddSingleton<IMessagesStore, MessagesStore>();
 builder.Services.AddSingleton<IDateTimeService, DateTimeService>();
-builder.Services.AddSingleton<ICounterService, CounterService>();
 builder.Services.AddSingleton<ITelegramBotService, TelegramBotService>();
 
 // builder.Services.AddHostedService<CounterWorker>();
@@ -66,8 +64,6 @@ var telegramBotService = app.Services.GetRequiredService<ITelegramBotService>();
 telegramBotService.Initialize(telegramBotKey, telegramBotUsername);
 var messagesStore = app.Services.GetRequiredService<IMessagesStore>();
 await messagesStore.Initialize();
-var counterService = app.Services.GetRequiredService<ICounterService>();
-await counterService.Initialize();
 // var migrationService = app.Services.GetRequiredService<IMigrationService>();
 // await migrationService.Migrate();
 

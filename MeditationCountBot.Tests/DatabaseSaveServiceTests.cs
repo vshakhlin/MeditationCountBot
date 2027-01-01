@@ -308,8 +308,9 @@ public class DatabaseSaveServiceTests
     [Theory]
     [InlineData("2024-07-22T06:38:57Z")]
     [InlineData("2024-07-21T09:38:57Z")]
-    [InlineData("2024-07-22T23:59:57Z")]
-    public async Task SaveSessionRecordPreviousDayMoreThan24HourTest(string dateTimeCheck)
+    [InlineData("2024-07-22T09:37:57Z")]
+    [InlineData("2024-07-20T09:37:57Z")]
+    public async Task SaveSessionRecordPreviousDayMoreThan48HourTest(string dateTimeCheck)
     {
         var chat = GetMockChats()[0];
         var chatUser = chat.Users[1];

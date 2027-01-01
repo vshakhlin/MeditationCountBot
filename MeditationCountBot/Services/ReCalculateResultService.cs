@@ -1,11 +1,11 @@
-using MeditationCountBot.Dto;
+using MeditationCountBot.Data.Models;
+using MeditationCountBot.Data.Repositories;
 using Telegram.Bot.Types;
-using Telegram.Bot.Types.Enums;
 
 namespace MeditationCountBot.Services;
 
 public class ReCalculateResultService(
-    IJsonLoader jsonLoader,
+    IChatRepository chatRepository,
     IDateTimeService dateTimeService,
     ILogReader logReader,
     ILogger<ReCalculateResultService> logger)
@@ -16,98 +16,95 @@ public class ReCalculateResultService(
         logger.LogInformation($"Start recalculation {dateTimeService.GetDateTimeUtcNow()}");
 
         var updateMessages = logReader.ReadLogs(LogReader.LogsPath, logFile);
-        
+        var chats = await chatRepository.ListAllWithUsersAsync();
         var results = new List<string>();
-        var backupDict = await jsonLoader.LoadAllJsons<CounterDto>(JsonLoader.BackupPath);
-        var dict = await jsonLoader.LoadAllJsons<CounterDto>(JsonLoader.ChatsPath);
-        var tempParticipantDict = new Dictionary<string, DateTime>();
-        logger.LogInformation($"Count: {dict.Count}");
-        foreach (var counter in dict.Values)
+        var hasChanges = false;
+        logger.LogInformation($"Count: {chats.Count}");
+
+        foreach (var chat in chats)
         {
-            if (!backupDict.TryGetValue(counter.ChatId, out var backupCounter))
+            var tempParticipantDict = new Dictionary<long, DateTime>();
+            foreach (var chatUser in chat.Users)
             {
-                continue;
-            }
-
-            foreach (var counterParticipant in counter.Participants)
-            {
-                var backupParticipant = backupCounter.Participants.FirstOrDefault(p => p.Id == counterParticipant.Id);
-                if (backupParticipant != null)
+                if (chatUser.BackupContinuouslyDays <= 0)
                 {
-                    if (backupParticipant.ContinuouslyDays <= 0)
-                    {
-                        continue;
-                    }
-                    if (counterParticipant.ContinuouslyDays - 1 == backupParticipant.ContinuouslyDays)
-                    {
-                        continue;
-                    }
-
-                    if (backupParticipant.LastMeditation > date)
-                    {
-                        tempParticipantDict.Add($"{counter.ChatId}_{counterParticipant.Id}",
-                            backupParticipant.LastMeditation);
-                    }
-
-                    counterParticipant.LastMeditation = backupParticipant.LastMeditation;
-                    counterParticipant.ContinuouslyDays = backupParticipant.ContinuouslyDays;
-                    counterParticipant.BestContinuouslyDays = backupParticipant.BestContinuouslyDays;
+                    continue;
                 }
 
+                if (chatUser.ContinuouslyDays - 1 == chatUser.BackupContinuouslyDays)
+                {
+                    continue;
+                }
+
+                if (chatUser.BackupLastMeditation > date)
+                {
+                    tempParticipantDict[chatUser.User.UserId] = chatUser.BackupLastMeditation;
+                }
+
+                chatUser.LastMeditation = chatUser.BackupLastMeditation;
+                chatUser.ContinuouslyDays = chatUser.BackupContinuouslyDays;
+
                 var updatedMessages = updateMessages.Where(m =>
-                    m.EditDate == null && 
-                    m.Chat.Id.ToString() == counter.ChatId &&
-                    m.From.Id == counterParticipant.Id && m.Date < date).ToList();
-                
-                
+                    m.EditDate == null &&
+                    m.Chat.Id == chat.ChatId &&
+                    m.From != null &&
+                    m.From.Id == chatUser.User.UserId &&
+                    m.Date < date).ToList();
+
                 var editedMessages = updateMessages.Where(m =>
-                    m.EditDate != null && 
-                    m.Chat.Id.ToString() == counter.ChatId &&
-                     m.From.Id == counterParticipant.Id && m.Date < date).ToList();
+                    m.EditDate != null &&
+                    m.Chat.Id == chat.ChatId &&
+                    m.From != null &&
+                    m.From.Id == chatUser.User.UserId &&
+                    m.Date < date).ToList();
 
                 foreach (var message in updatedMessages)
                 {
-                    ParseTextMessage(counterParticipant, message, date);
+                    ParseTextMessage(chatUser, message, date);
                 }
-                
+
                 foreach (var message in editedMessages)
                 {
-                    ParseTextMessage(counterParticipant, message, date);
+                    ParseTextMessage(chatUser, message, date);
                 }
-                
-                if (counterParticipant.LastMeditation.Date == date.Date)
+
+                if (chatUser.LastMeditation.Date == date.Date)
                 {
-                    counterParticipant.ContinuouslyDays += 1;
+                    chatUser.ContinuouslyDays += 1;
                 }
-                else if (counterParticipant.LastMeditation.Date < date.Date)
+                else if (chatUser.LastMeditation.Date < date.Date)
                 {
-                    counterParticipant.ContinuouslyDays = 0;                    
+                    chatUser.ContinuouslyDays = 0;
                 }
+
+                if (chatUser.ContinuouslyDays > chatUser.BestContinuouslyDays)
+                {
+                    chatUser.BestContinuouslyDays = chatUser.ContinuouslyDays;
+                }
+
+                hasChanges = true;
             }
 
-            // calculateContinuouslyService.CalculateContinuouslyDays(counter, date);
-
-            // restore last time meditation
-            foreach (var counterParticipant in counter.Participants)
+            foreach (var chatUser in chat.Users)
             {
-                if (tempParticipantDict.TryGetValue($"{counter.ChatId}_{counterParticipant.Id}", out var lastTime))
+                if (tempParticipantDict.TryGetValue(chatUser.User.UserId, out var lastTime))
                 {
-                    counterParticipant.LastMeditation = lastTime;
+                    chatUser.LastMeditation = lastTime;
                 }
             }
 
-            
-            await jsonLoader.SaveToJsonAsync(counter.ChatId, counter, "../newchats", false);
-            
-            results.Add(counter.ChatId);
+            results.Add(chat.ChatId.ToString());
         }
-        
-        // await _counterService.Reload();
+
+        if (hasChanges)
+        {
+            await chatRepository.SaveAsync();
+        }
 
         return results;
     }
 
-    private void ParseTextMessage(ParticipantDto counterParticipant, Message message, DateTime date)
+    private void ParseTextMessage(ChatUserModel chatUser, Message message, DateTime date)
     {
         if (message.Date > date)
         {
@@ -124,7 +121,7 @@ public class ReCalculateResultService(
 
         if (time != TimeSpan.Zero)
         {
-            counterParticipant.LastMeditation = message.Date;
+            chatUser.LastMeditation = message.Date;
         }
     }
 }

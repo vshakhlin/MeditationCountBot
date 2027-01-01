@@ -1,6 +1,5 @@
 using System.Text.Json;
 using MeditationCountBot.Data.Models;
-using MeditationCountBot.Dto;
 using MeditationCountBot.Services;
 using MeditationCountBot.Services.Translate;
 using Moq;
@@ -15,36 +14,37 @@ public class MarkdownTest
     [Fact]
     public void EscapeUsernameTest()
     {
-        var counter = JsonSerializer.Deserialize<CounterDto>(jsonCounter);
+        using var document = JsonDocument.Parse(jsonCounter);
+        var root = document.RootElement;
         var chat = new ChatModel()
         {
             Id = 1,
-            ChatId = long.Parse(counter.ChatId),
-            BestTime = counter.Best,
-            YesterdayTime = counter.Yesterday,
+            ChatId = long.Parse(root.GetProperty("ChatId").GetString()!),
+            BestTime = TimeSpan.Parse(root.GetProperty("Best").GetString()!),
+            YesterdayTime = TimeSpan.Parse(root.GetProperty("Yesterday").GetString()!),
             Language = LocalizationService.RU_LANGUAGE,
-            Users = counter.Participants.Select((p, i) => new ChatUserModel()
+            Users = root.GetProperty("Participants").EnumerateArray().Select((p, i) => new ChatUserModel()
             {
                 Id = i,
                 ChatId = 1,
-                TotalTime = p.Total,
-                ContinuouslyDays = p.ContinuouslyDays,
-                LastMeditation = p.LastMeditation,
-                BackupLastMeditation = p.LastMeditation,
-                BackupContinuouslyDays = p.ContinuouslyDays,
+                TotalTime = TimeSpan.Parse(p.GetProperty("Total").GetString()!),
+                ContinuouslyDays = p.GetProperty("ContinuouslyDays").GetInt32(),
+                LastMeditation = p.GetProperty("LastMeditation").GetDateTime(),
+                BackupLastMeditation = p.GetProperty("LastMeditation").GetDateTime(),
+                BackupContinuouslyDays = p.GetProperty("ContinuouslyDays").GetInt32(),
                 User = new UserModel()
                 {
                     Id = i,
-                    LastName = p.LastName,
-                    FirstName = p.FirstName,
-                    Username = p.Username,
-                    UserId = p.Id,
+                    LastName = p.GetProperty("LastName").ValueKind == JsonValueKind.Null ? null : p.GetProperty("LastName").GetString(),
+                    FirstName = p.GetProperty("FirstName").GetString(),
+                    Username = p.GetProperty("Username").ValueKind == JsonValueKind.Null ? null : p.GetProperty("Username").GetString(),
+                    UserId = p.GetProperty("Id").GetInt64(),
                 }
             }).ToList(),
         };
         var localization = new LocalizationService();
         var messageFormer = new MessageFormer(new TimeFormatter(localization), Mock.Of<IPraiseAndCheerMessage>(), localization);
-        var totalTodayTime = counter.Today;
+        var totalTodayTime = TimeSpan.Parse(root.GetProperty("Today").GetString()!);
         var message = messageFormer.CreateMessage(chat, totalTodayTime);
         Assert.NotNull(message);
         Assert.Equal("Общее время медитации 52 \\(0 часов 52 минуты\\)\nНа 340 меньше чем вчера\\. \n\nМедитируют 11 дней подряд:\n \\- beibit akbayev Всего: 375 минут\n \\- Vitaliy Shakhlin \\(@vshakhlin\\) Всего: 320 минут\n \\- Anna Tikhomirova \\(@Anna\\_A\\_Tikhomirova\\) Всего: 500 минут\n \\- Валерия Логинова \\(@valeria\\_chakras\\) Всего: 380 минут\n \\- Вика \\(@VIKA\\_WBH\\) Всего: 232 минут\n \\- Alexander Grekov \\(@sprtrmp\\) Всего: 180 минут\n \\- Еvgeny Dubovsky \\(@Evgenweb\\) Всего: 235 минут\n \\- Екатерина Берюх \\+7 \\(@ekaterina\\_beryuh\\) Всего: 330 минут\n\nМедитируют 10 дней подряд:\n \\- Генрих \\(@GenriZak\\) Всего: 428 минут\n\nМедитируют 5 дней подряд:\n \\- Anna Po \\(@AnnaPot23\\) Всего: 285 минут\n \\- Садыков \\| Альберт \\(@Sadykov\\_Albert\\) Всего: 250 минут\n\nМедитируют 2 дня подряд:\n \\- Masha Bai \\(@Baichi91\\) Всего: 193 минут\n \\- Alena \\(@A\\_lenka\\_0201\\) Всего: 185 минут\n \\- Vasily \\(@Vasily\\_Zvyagin\\) Всего: 66 минут", message);

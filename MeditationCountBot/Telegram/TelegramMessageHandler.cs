@@ -18,19 +18,16 @@ public class TelegramMessageHandler : ITelegramMessageHandler
     const string PREVEOUS_DAY_COMMAND = "/prev";
     
     private readonly ILogger<TelegramMessageHandler> _logger;
-    private readonly ICounterService _counterService;
     private readonly IMessagesStore _messagesStore;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILocalizationService _localizationService;
 
     public TelegramMessageHandler(
-        ICounterService counterService,
         ILogger<TelegramMessageHandler> logger,
         IMessagesStore messagesStore,
         IServiceScopeFactory scopeFactory,
         ILocalizationService localizationService)
     {
-        _counterService = counterService;
         _logger = logger;
         _messagesStore = messagesStore;
         _scopeFactory = scopeFactory;
@@ -48,9 +45,19 @@ public class TelegramMessageHandler : ITelegramMessageHandler
         _logger.LogInformation(JsonConvert.SerializeObject(update));
         try
         {
+            if (update.Type != UpdateType.Message && update.Type != UpdateType.EditedMessage)
+            {
+                return;
+            }
+
             if (update.Type == UpdateType.Message)
             {
                 var message = update.Message;
+                if (message?.EditDate != null)
+                {
+                    return;
+                }
+
                 var fallbackLanguage = message?.From?.LanguageCode ?? LocalizationService.EN_LANGUAGE;
                 var chatId = message?.Chat.Id;
                 if (chatId != null)
@@ -108,6 +115,12 @@ public class TelegramMessageHandler : ITelegramMessageHandler
                     if (!string.IsNullOrEmpty(message.Text) && 
                         message.Text.ToLower().Contains(PREVEOUS_DAY_COMMAND))
                     {
+                        var existingPrevRecord = await databaseSaveService.GetSessionRecordByMessageId(message.Chat.Id, message.MessageId);
+                        if (existingPrevRecord != null)
+                        {
+                            return;
+                        }
+
                         await HandlePrevCommand(telegramBotService, message, chatId, language);
                         return;
                     }
@@ -132,17 +145,15 @@ public class TelegramMessageHandler : ITelegramMessageHandler
                         }
 
                         var time = TimeParserHelper.ParseTime(text);
-                        var totalTime = TimeSpan.Zero;
 
                         if (time != TimeSpan.Zero)
                         {
-                            var counterDto = await _counterService.CountAndSave(
-                                chatId.ToString(),
-                                time,
-                                message.From,
-                                message.Date);
-                            totalTime = counterDto.Today;
-                            
+                            var existingRecord = await databaseSaveService.GetSessionRecordByMessageId(message.Chat.Id, message.MessageId);
+                            if (existingRecord != null)
+                            {
+                                return;
+                            }
+
                             await databaseSaveService.SaveSessionRecordAndUpdateChatUser(message, time);
                         }
 
@@ -153,7 +164,7 @@ public class TelegramMessageHandler : ITelegramMessageHandler
                             MessageDate = message.Date,
                             Text = text,
                             Time = time,
-                            TotalTime = totalTime,
+                            TotalTime = TimeSpan.Zero,
                         });
                     }
                 }
@@ -174,46 +185,45 @@ public class TelegramMessageHandler : ITelegramMessageHandler
                             text = editedMessage.Caption;
                         }
 
-                        var loadedMessage = _messagesStore.Load(chatId.ToString(), editedMessage.MessageId);
-                        if (loadedMessage != null)
+                        if (!string.IsNullOrEmpty(text) && text.ToLower().Contains(PREVEOUS_DAY_COMMAND))
                         {
-                            var currentTime = TimeParserHelper.ParseTime(text);
-                            var totalTime = TimeSpan.Zero;
-
-                            var diffTime = currentTime - loadedMessage.Time;
-                            if (diffTime != TimeSpan.Zero)
-                            {
-                                var counterDto = await _counterService.ReCountAndSave(
-                                    chatId.ToString(),
-                                    diffTime,
-                                    editedMessage.From);
-                                totalTime = counterDto.Today;
-                            }
-
-                            await _messagesStore.ReSave(chatId.ToString(), new MessageLog
-                            {
-                                UserId = editedMessage.From.Id,
-                                MessageId = editedMessage.MessageId,
-                                MessageDate = editedMessage.Date,
-                                Text = text,
-                                Time = currentTime,
-                                TotalTime = totalTime,
-                            });
+                            return;
                         }
-                        
+
+                        var currentTime = TimeParserHelper.ParseTime(text);
+
                         using var scope = _scopeFactory.CreateScope();
                         var databaseSaveService = scope.ServiceProvider.GetRequiredService<IDatabaseSaveService>();
-                        var sessionRecord = await databaseSaveService.GetSessionRecordByMessageId(editedMessage.MessageId);
-
-                        if (sessionRecord != null)
+                        var sessionRecord = await databaseSaveService.GetSessionRecordByMessageId(editedMessage.Chat.Id, editedMessage.MessageId);
+                        if (sessionRecord == null)
                         {
-                            var currentTime = TimeParserHelper.ParseTime(text);
+                            return;
+                        }
 
-                            var diffTime = currentTime - TimeSpan.FromSeconds(sessionRecord.CountSeconds);
-                            if (diffTime != TimeSpan.Zero)
-                            {
-                                await databaseSaveService.ReSaveSessionRecordAndUpdateChatUser(editedMessage, currentTime, diffTime);
-                            }
+                        var diffTime = currentTime - TimeSpan.FromSeconds(sessionRecord.CountSeconds);
+                        if (diffTime == TimeSpan.Zero)
+                        {
+                            return;
+                        }
+
+                        await databaseSaveService.ReSaveSessionRecordAndUpdateChatUser(editedMessage, currentTime, diffTime);
+
+                        var loggedMessage = new MessageLog
+                        {
+                            UserId = editedMessage.From.Id,
+                            MessageId = editedMessage.MessageId,
+                            MessageDate = editedMessage.Date,
+                            Text = text,
+                            Time = currentTime,
+                            TotalTime = TimeSpan.Zero,
+                        };
+                        if (_messagesStore.Load(chatId.ToString(), editedMessage.MessageId) != null)
+                        {
+                            await _messagesStore.ReSave(chatId.ToString(), loggedMessage);
+                        }
+                        else
+                        {
+                            await _messagesStore.Save(chatId.ToString(), loggedMessage);
                         }
                     }
                 }
@@ -317,17 +327,17 @@ public class TelegramMessageHandler : ITelegramMessageHandler
             .Trim();
 
         string sendMessage;
-        var previousDayTime = TimeParserHelper.ParseTime(replaceCommand);
-        if (previousDayTime != TimeSpan.Zero)
+        var previousTimeMinutes = TimeParserHelper.ParseTime(replaceCommand);
+        if (previousTimeMinutes != TimeSpan.Zero)
         {
             using var scope = _scopeFactory.CreateScope();
             var serviceProvider = scope.ServiceProvider;
             var databaseSaveService = serviceProvider.GetRequiredService<IDatabaseSaveService>();
-            var isSavedPreviousDay = await databaseSaveService.SaveSessionRecordPreviousDay(message, previousDayTime);
+            var isSavedPreviousDay = await databaseSaveService.SaveSessionRecordPreviousDay(message, previousTimeMinutes);
 
             sendMessage = isSavedPreviousDay ? 
                 _localizationService.GetTranslateText(language, "Prev.Success") : 
-                _localizationService.GetTranslateText(language, "Prev.MoreThan24Hours");;
+                _localizationService.GetTranslateText(language, "Prev.MoreThan48Hours");;
         }
         else
         {

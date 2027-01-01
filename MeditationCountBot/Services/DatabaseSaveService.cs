@@ -98,7 +98,7 @@ public class DatabaseSaveService(
         if (chat == null || chatUser == null) 
             return false;
 
-        if ((message.Date.Date - chatUser.BackupLastMeditation.Date).TotalDays > 1)
+        if ((message.Date - chatUser.BackupLastMeditation).TotalHours > 48)
         {
             return false;
         }
@@ -117,9 +117,21 @@ public class DatabaseSaveService(
         return true;
     }
 
-    public async Task<SessionRecordModel?> GetSessionRecordByMessageId(int editedMessageMessageId)
+    public async Task<SessionRecordModel?> GetSessionRecordByMessageId(long telegramChatId, int messageId)
     {
-        return await sessionRecordRepository.FirstOrDefaultReadOnlyAsync(s => s.MessageId == editedMessageMessageId);
+        if (databaseCachedService.IsEmpty())
+        {
+            await FillExisting();
+        }
+
+        if (!databaseCachedService.ContainsChat(telegramChatId))
+        {
+            return null;
+        }
+
+        var chatId = databaseCachedService.TryGetChatId(telegramChatId);
+        return await sessionRecordRepository.FirstOrDefaultReadOnlyAsync(s =>
+            s.ChatId == chatId && s.MessageId == messageId);
     }
 
     public async Task SaveTimezoneSettingAsync(long? chatId, int timezone)
